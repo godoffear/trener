@@ -38,12 +38,13 @@ function sheetCheck(dayId) {
 }
 
 function startWorkout(dayId, light) {
-  const items = dayItems(dayId).map(x => ({
-    ex: x.ex, plan: { sets: light ? Math.max(1, x.sets - 1) : x.sets, lo: x.lo, hi: x.hi, rest: x.rest, step: x.step },
+  const dl = !!deloadStart(new Date());
+  const items = dayItems(dayId, dl).map(x => ({
+    ex: x.ex, plan: { sets: light ? Math.max(1, x.sets - 1) : x.sets, lo: x.lo, hi: x.hi, rest: x.rest, step: x.step, dl: dl || undefined },
     sets: [], warm: false, note: '', disc: [], ss: !!x.ss,
   }));
   D.active = { id: uid(), date: dk(new Date()), day: dayId, start: Date.now(), check: checkSt ? { sleep: checkSt.sleep, energy: checkSt.energy, sore: checkSt.sore } : null,
-    light: !!light, cur: 0, items, restUntil: 0 };
+    light: !!light, deload: dl || undefined, cur: 0, items, restUntil: 0 };
   checkSt = null; entry = null;
   saveActive(); closeSheet(); tab = 'workout'; render(); scrollTo(0, 0);
 }
@@ -78,7 +79,7 @@ function vWorkout() {
   const done = workSets(it).length, need = it.plan.sets;
   const prev = lastSession(it.ex), pr = progOf(it.ex, it.plan, w.light), pt = progText(pr, e);
   let h = `<div class="wo-top"><button class="ibtn" data-a="wo-back" aria-label="Выйти на главную">‹</button>
-    <div class="wo-title"><b class="num">${w.cur + 1} / ${n}</b><span>${esc(day ? day.name : '')}${w.light ? ' · облегчённо' : ''}</span></div>
+    <div class="wo-title"><b class="num">${w.cur + 1} / ${n}</b><span>${esc(day ? day.name : '')}${w.deload ? ' · разгрузка' : ''}${w.light ? ' · облегчённо' : ''}</span></div>
     <div class="wo-clock num" id="wo-clock" aria-label="Время тренировки">${clockText()}</div>
     <button class="btn small-btn" data-a="wo-finish">Завершить</button></div>
     <div class="wo-dots">${w.items.map((x, i) => `<button data-a="wo-go" data-i="${i}" class="${i === w.cur ? 'on' : ''}${(x.extra ? workSets(x).length : workSets(x).length >= x.plan.sets) ? ' done' : ''}" aria-label="Упражнение ${i + 1}">${i + 1}</button>`).join('')}</div>`;
@@ -353,7 +354,7 @@ async function finishWorkout(skipAsk) {
   // Забыл нажать «Завершить»: если после последнего действия прошло больше 10 минут, тренировка закончилась тогда
   const idleTail = Date.now() - lastAct(w) > IDLE_MS;
   const end = w.pauseAt || (idleTail ? lastAct(w) + 60000 : Date.now());
-  const rec = { id: w.id, date: w.date, day: w.day, start: w.start, end, paused: w.paused || 0, check: w.check, light: w.light, done: true,
+  const rec = { id: w.id, date: w.date, day: w.day, start: w.start, end, paused: w.paused || 0, check: w.check, light: w.light, deload: w.deload, done: true,
     items: w.items.filter(it => it.sets.length || it.warm).map(it => ({ ex: it.ex, orig: it.orig || null, plan: it.plan, warm: it.warm, sets: it.sets, note: it.note, disc: it.disc, extra: it.extra || undefined })) };
   rec.records = findRecords(rec);
   D.workouts.push(rec); await dbPut('workouts', rec);
@@ -387,6 +388,7 @@ function sheetSummary(w) {
       <div><span class="num">${ton ? ton.toLocaleString('ru-RU') : '—'}</span><small>кг поднято</small></div></div>
     ${cmp ? `<p class="note" style="margin:0 0 10px;text-align:center">${cmp}</p>` : ''}
     ${recs.length ? `<div class="sec">Есть рекорды!</div><ul class="exl">${recs.map(r => `<li><div class="n"><b>${esc(EX[r.ex].name)}</b><span>${esc(r.txt)}</span></div><div class="w acc">★</div></li>`).join('')}</ul>` : ''}
+    ${w.deload ? '<p class="note">Разгрузочная неделя — эта тренировка не влияет на прибавки, следующий раз веса вернутся к рабочим.</p>' : ''}
     ${w.light ? '<p class="note">Облегчённая тренировка — прибавок по ней не будет.</p>' : ''}
     <button class="btn main" style="margin-top:12px" data-a="sheetclose">Отлично</button>`);
 }

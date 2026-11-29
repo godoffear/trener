@@ -1,6 +1,6 @@
 // Тренер — экраны и навигация. Ванильный JS без зависимостей.
 // Отрисовка: функции v*() возвращают HTML-строку, клики ловит один обработчик по data-a.
-const APP_VERSION = '42.0';
+const APP_VERSION = '43.0';
 const UPDATE_REPO = 'godoffear/trener';
 
 // ───── Даты ─────
@@ -36,7 +36,7 @@ const isTrain = p => !!D.program.days[p];
 // Подходы упражнения по всем завершённым тренировкам: [{date, it:{ex,sets,…}}], новые в конце.
 function exHistory(ex) {
   const out = [];
-  for (const w of D.workouts) if (w.done) for (const it of w.items) if (it.ex === ex && !it.extra && it.sets && it.sets.some(s => !s.warm)) out.push({ date: w.date, it, light: w.light });
+  for (const w of D.workouts) if (w.done) for (const it of w.items) if (it.ex === ex && !it.extra && it.sets && it.sets.some(s => !s.warm)) out.push({ date: w.date, it, light: w.light, deload: !!w.deload });
   return out;
 }
 // Список доступных весов для упражнения (гантели — только когда вес считается на одну гантель)
@@ -44,14 +44,22 @@ const stackOf = ex => { const e = EX[ex]; return e.stack && !(e.equip === 'dumbb
 // Подсказка по весу на сегодня — js/progression.js (двойная прогрессия по повторам)
 function progOf(ex, item, light) {
   const e = EX[ex]; if (e.type !== 'w' && e.type !== 'assist') return { kind: 'none' };
-  const sessions = exHistory(ex).filter(h => sameMode(h, ex)).map(h => { const ws = workSets(h.it), rated = ws.filter(x => x.feel); return { sets: ws, disc: h.it.disc || [], light: !!h.light, hard: rated.length >= 2 && rated.filter(x => x.feel === 3).length * 2 >= rated.length, easy: rated.length >= 2 && rated.every(x => x.feel === 1) }; });
-  return Progression.suggest({ assist: e.type === 'assist', sessions, lo: item.lo, hi: item.hi,
-    step: item.step != null ? item.step : e.step, planSets: item.sets, light: !!light, stack: stackOf(ex) });
+  const sessions = exHistory(ex).filter(h => sameMode(h, ex) && !h.deload).map(h => { const ws = workSets(h.it), rated = ws.filter(x => x.feel); return { sets: ws, disc: h.it.disc || [], light: !!h.light, hard: rated.length >= 2 && rated.filter(x => x.feel === 3).length * 2 >= rated.length, easy: rated.length >= 2 && rated.every(x => x.feel === 1) }; });
+  const step = item.step != null ? item.step : e.step, stack = stackOf(ex);
+  const r = Progression.suggest({ assist: e.type === 'assist', sessions, lo: item.lo, hi: item.hi, step, planSets: item.sets, light: !!light, stack });
+  // Разгрузочная неделя: вес −15 % от рабочего (в гравитроне помощь та же), история разгрузок в прогрессию не идёт
+  if (item.dl && r.kind !== 'start' && r.kind !== 'none' && r.kg != null) {
+    if (e.type === 'assist') return { kind: 'dl', kg: r.kg, from: r.kg, goal: item.hi, same: true };
+    const base = r.kind === 'up' ? r.from : r.kg;
+    return { kind: 'dl', kg: deloadKg(base, step, stack), from: base, goal: item.hi };
+  }
+  return r;
 }
 // Короткая подпись веса и подсказка для экрана тренировки
 function progText(r, e) {
   const unit = e.type === 'assist' ? 'помощь ' : '', kg = v => unit + fmt(v) + ' кг';
   if (r.kind === 'up') return { w: '↑ ' + kg(r.kg), hint: `${e.type === 'assist' ? 'Пора снизить помощь' : 'Пора прибавить'}: в прошлый раз ${fmt(r.from)} кг × ${r.reps}+ во всех подходах` };
+  if (r.kind === 'dl') return { w: kg(r.kg), hint: r.same ? 'Разгрузка: помощь та же, подходов меньше, без отказа' : `Разгрузка: ${fmt(r.kg)} кг (−15 % от рабочих ${fmt(r.from)} кг), без отказа — оставь 2–3 повтора в запасе` };
   if (r.kind === 'down') return { w: kg(r.kg), hint: `Повторов не хватило при ${fmt(r.from)} кг — ${e.type === 'assist' ? 'добавь помощи' : 'сбавь вес'}` };
   if (r.kind === 'same') return { w: kg(r.kg), hint: (r.held === 'disc' ? 'Без прибавки: был дискомфорт. ' : r.held === 'light' ? 'Без прибавки: облегчённый день. ' : r.held === 'hard' ? 'Без прибавки: подходы были тяжёлыми. ' : '') + `Цель: ${r.goal} повт. в каждом подходе` };
   return { w: '', hint: '' };
@@ -68,10 +76,11 @@ function negReady() {
   return a != null && bw && a < bw * 0.3;
 }
 // Упражнения дня с учётом этапа пути к подтягиванию.
-function dayItems(dayId) {
+function dayItems(dayId, dl) {
   const day = D.program.days[dayId]; if (!day) return [];
   const neg = negReady();
-  return day.items.filter(x => x.pull !== 'neg' || neg);
+  const list = day.items.filter(x => x.pull !== 'neg' || neg);
+  return dl ? list.map(x => ({ ...x, sets: deloadSets(x.sets), dl: true })) : list;
 }
 
 function repsLabel(x) {
@@ -136,7 +145,8 @@ function vToday() {
   if (selDay === tk) selDay = null;
   const sel = selDay ? pk(selDay) : now, key = dk(sel), p = planOf(sel);
   const isToday = key === tk, past = key < tk;
-  let h = `<div class="top"><h1>${fmtDate(sel)}</h1>${isToday ? '' : '<button class="btn small-btn" data-a="day" data-k="">Сегодня</button>'}</div>` + vWeek(sel, now) + '';
+  const dlBan = deloadStart(sel) ? `<div class="card" style="border-color:var(--acc)"><div class="card-h"><h2>Разгрузочная неделя</h2><span class="tag acc">авто</span></div><p class="muted" style="margin:6px 0 0">Подходов меньше, вес на 15 % легче, без отказа — оставляй 2–3 повтора в запасе. Следующая разгрузка — с ${fmtDate(deloadNext(sel))}.</p></div>` : '';
+  let h = `<div class="top"><h1>${fmtDate(sel)}</h1>${isToday ? '' : '<button class="btn small-btn" data-a="day" data-k="">Сегодня</button>'}</div>` + vWeek(sel, now) + dlBan;
   if (isToday && D.active) {
     const w = D.active, day = D.program.days[w.day], n = w.items.reduce((a, it) => a + workSets(it).length, 0);
     return h + `<div class="card"><div class="card-h"><h2>${esc(day ? day.name : 'Тренировка')}</h2><span class="tag acc">идёт</span></div>
@@ -146,7 +156,7 @@ function vToday() {
   const done = doneOn(key);
   if (done) return h + vDone(done);
   if (isTrain(p)) {
-    const day = D.program.days[p], items = dayItems(p);
+    const day = D.program.days[p], dl = !!deloadStart(sel), items = dayItems(p, dl);
     h += `<div class="card"><div class="card-h"><h2>${esc(day.name)}</h2>${past ? '<span class="tag warn">пропущено</span>' : `<span class="tag dur">≈ ${dayMinutes({ items })} мин</span>`}</div>`;
     if (sel.getDay() === 1 && !past) h += isToday && weighedOn(key)
       ? `<p class="weigh-line done">${I.check} Взвесился — ${fmt(D.settings.weight)} кг</p>`
@@ -205,7 +215,7 @@ function vDone(w) {
   const day = D.program.days[w.day], recs = new Set((w.records || []).map(r => r.ex));
   const min = w.end && w.start ? Math.round((w.end - w.start - (w.paused || 0)) / 60000) : null, ton = tonnage(w);
   let h = `<div class="card"><div class="card-h"><div><h2>${esc(day ? day.name : 'Тренировка')}</h2>
-    <div class="muted small">${[min ? min + ' мин' : '', ton ? ton.toLocaleString('ru-RU') + ' кг' : '', w.light ? 'облегчённо' : ''].filter(Boolean).join(' · ')}</div></div>
+    <div class="muted small">${[min ? min + ' мин' : '', ton ? ton.toLocaleString('ru-RU') + ' кг' : '', w.deload ? 'разгрузка' : '', w.light ? 'облегчённо' : ''].filter(Boolean).join(' · ')}</div></div>
     <span class="tag acc">сделано</span></div><ul class="exl">`;
   for (const it of w.items) {
     const e = EX[it.ex], sets = workSets(it); if (!sets.length) continue;
