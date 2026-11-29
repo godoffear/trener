@@ -1,6 +1,6 @@
 // Тренер — экраны и навигация. Ванильный JS без зависимостей.
 // Отрисовка: функции v*() возвращают HTML-строку, клики ловит один обработчик по data-a.
-const APP_VERSION = '43.0';
+const APP_VERSION = '44.0';
 const UPDATE_REPO = 'godoffear/trener';
 
 // ───── Даты ─────
@@ -93,23 +93,23 @@ function weekMode(d) {
   return deloadStart(d, dlAnchor(), D.settings.dlOff || {}) ? 'dl' : null;
 }
 const lowCheck = c => { const v = c ? [c.sleep, c.energy, c.sore] : []; return v.length === 3 && v.every(Boolean) && (v.filter(x => x === 1).length >= 2 || v.reduce((a, b) => a + b, 0) <= 5); };
-// Карточка режима недели на экране «Сегодня»: баннер, совет по самочувствию, подсказка после паузы
+// Плашка режима недели на экране «Сегодня»: спойлер с галочками (без кнопок). Закрыта по умолчанию.
 function vWeekMode(sel, now) {
   const mk = dk(monday(sel)), mode = weekMode(sel), cur = dk(monday(now)) === mk, nxt = mk >= dk(monday(now));
-  const card = (t, tag, txt, btns) => `<div class="card" style="border-color:var(--acc)"><div class="card-h"><h2>${t}</h2>${tag ? `<span class="tag acc">${tag}</span>` : ''}</div><p class="muted" style="margin:6px 0 10px">${txt}</p>${btns}</div>`;
-  if (mode === 'dl') return card('Разгрузочная неделя', 'авто', `Подходов меньше, вес на 15 % легче, без отказа — оставляй 2–3 повтора в запасе. Следующая разгрузка — с ${fmtDate(deloadNext(sel, dlAnchor()))}.`,
-    nxt ? '<button class="btn" data-a="dl-skip">Сделать неделю обычной</button>' : '');
-  if (mode === 'cb') return card('Неделя после перерыва', '', 'Подходов на один меньше, вес на 10 % легче, без отказа. Потом всё вернётся как было.', nxt ? '<button class="btn" data-a="cb-off">Сделать неделю обычной</button>' : '');
+  const box = (k, on, t) => `<label class="snd-pips"><input type="checkbox" data-a="${k}" ${on ? 'checked' : ''} ${nxt ? '' : 'disabled'}> ${t}</label>`;
+  const wrap = (title, tag, txt, boxes) => `<details class="card spoil" data-k="wk-mode"${spoilOpen('wk-mode')} style="border-color:var(--acc)"><summary><span>${title}</span>${tag ? `<span class="tag acc">${tag}</span>` : ''}</summary>
+    ${txt ? `<p class="muted small" style="margin:0 0 6px">${txt}</p>` : ''}${boxes}</details>`;
+  if (mode === 'dl') return wrap('Разгрузочная неделя', 'вкл', `Подходов меньше, вес на 15 % легче, без отказа — оставляй 2–3 повтора в запасе. Следующая — с ${fmtDate(deloadNext(sel, dlAnchor()))}.`, box('wk-dl', true, 'Разгрузочная неделя включена'));
+  if (mode === 'cb') return wrap('Неделя после перерыва', 'вкл', 'Подходов на один меньше, вес на 10 % легче, без отказа. Потом всё вернётся как было.', box('wk-cb', true, 'Неделя после перерыва включена'));
   if (!nxt) return '';
   const done = D.workouts.filter(w => w.done).map(w => w.date).sort(), last = done.length ? pk(done[done.length - 1]) : null;
   const gap = last ? Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - last) / 86400000) : 0;
   const lows = D.workouts.filter(w => w.done && lowCheck(w.check) && (now - pk(w.date)) / 86400000 <= 10).length;
   const recent = [1, 2].some(i => weekMode(addDays(monday(sel), -7 * i)) === 'dl');
-  if (cur && gap >= 5) return card('Давно не было тренировок', gap + ' дн.', 'Если был перерыв (болел, уезжал), начни неделю мягко: подходов на один меньше, вес на 10 % легче.',
-    '<button class="btn main" data-a="cb-on">Облегчённая неделя</button>');
-  if (cur && lows >= 2 && !recent && D.settings.dlAdv !== mk) return card('Похоже, копится усталость', '', 'Два раза за последние дни ты отметил плохое самочувствие. Может, сделать эту неделю разгрузочной?',
-    '<button class="btn main" data-a="dl-on">Сделать разгрузкой</button><button class="btn ghost" style="margin-top:8px" data-a="dl-adv-no">Не надо</button>');
-  return cur ? `<div style="display:flex;gap:8px;margin:0 0 12px"><button class="btn ghost small-btn" data-a="dl-on">Разгрузка на этой неделе</button><button class="btn ghost small-btn" data-a="cb-on">Был перерыв</button></div>` : '';
+  const boxes = box('wk-dl', false, 'Разгрузочная неделя') + box('wk-cb', false, 'Был перерыв (облегчённая неделя)');
+  if (cur && gap >= 5) return wrap('Режим недели', gap + ' дн. без тренировок', 'Давно не было тренировок. Если был перерыв (болел, уезжал), включи облегчённую неделю: подходов на один меньше, вес на 10 % легче.', boxes);
+  if (cur && lows >= 2 && !recent && D.settings.dlAdv !== mk) return wrap('Режим недели', 'рекомендую разгрузку', 'За последние дни ты дважды отметил плохое самочувствие — похоже, копится усталость. Лучше сделать эту неделю разгрузочной.', boxes);
+  return cur ? wrap('Режим недели', '', '', boxes) : '';
 }
 
 function repsLabel(x) {
@@ -591,15 +591,6 @@ document.addEventListener('click', async ev => {
       D.settings.weight = Math.round(v * 10) / 10; D.settings.weighed = key; await saveKV('settings');
       closeSheet(); render(); toast(`${fmt(D.settings.weight)} кг — записал`); break;
     }
-    case 'dl-skip': case 'dl-on': case 'cb-on': case 'cb-off': case 'dl-adv-no': {
-      const now = new Date(), base = (selDay && dk(monday(pk(selDay))) >= dk(monday(now))) ? pk(selDay) : now, mk = dk(monday(base)), S = D.settings;
-      if (a === 'dl-skip') { S.dlOff = { ...(S.dlOff || {}), [mk]: 1 }; S.dlAnchor = mk; }              // пропуск: следующие 6 недель считаем от этой
-      else if (a === 'dl-on') { if (S.dlOff) delete S.dlOff[mk]; S.dlAnchor = mk; if (S.cbWeek === mk) delete S.cbWeek; }   // включил: цикл начинается с этой недели
-      else if (a === 'cb-on') S.cbWeek = dk(monday(now));
-      else if (a === 'cb-off') delete S.cbWeek;
-      else S.dlAdv = dk(monday(now));
-      await saveKV('settings'); render(); break;
-    }
     case 'weighopen': sheetWeigh(); break;
     case 'weighskip': D.settings.weighSkip = dk(new Date()); await saveKV('settings'); closeSheet(); break;
     case 'edit': sheetEdit(ds.d, +ds.i); break;
@@ -685,6 +676,14 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('change', async ev => {
   const el = ev.target;
+  if (el.dataset.a === 'wk-dl' || el.dataset.a === 'wk-cb') {
+    const now = new Date(), base = (selDay && dk(monday(pk(selDay))) >= dk(monday(now))) ? pk(selDay) : now, mk = dk(monday(base)), S = D.settings, on = el.checked;
+    if (el.dataset.a === 'wk-dl') {
+      if (on) { if (S.dlOff) delete S.dlOff[mk]; S.dlAnchor = mk; if (S.cbWeek === mk) delete S.cbWeek; }   // включил: цикл 6 недель начинается с этой недели
+      else { S.dlOff = { ...(S.dlOff || {}), [mk]: 1 }; S.dlAnchor = mk; }                                  // выключил: следующие 6 недель считаем от этой
+    } else if (on) S.cbWeek = dk(monday(now)); else delete S.cbWeek;
+    spoil.add('wk-mode'); await saveKV('settings'); render(); return;
+  }
   if (el.dataset.a === 'snd-pips') { D.settings.pips = el.checked; await saveKV('settings'); }
   if (el.dataset.a === 'stat-ex-sel') { statEx = el.value; render(); }
   if (el.dataset.a === 'sched') { D.program.week[el.dataset.wd] = el.value; await saveProgram(); render(); }
