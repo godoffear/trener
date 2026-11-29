@@ -49,9 +49,10 @@ function progOf(ex, item, light) {
   const r = Progression.suggest({ assist: e.type === 'assist', sessions, lo: item.lo, hi: item.hi, step, planSets: item.sets, light: !!light, stack });
   // Разгрузочная неделя: вес −15 % от рабочего (в гравитроне помощь та же), история разгрузок в прогрессию не идёт
   if (item.dl && r.kind !== 'start' && r.kind !== 'none' && r.kg != null) {
-    if (e.type === 'assist') return { kind: 'dl', kg: r.kg, from: r.kg, goal: item.hi, same: true };
+    const cb = item.dl === 'cb';
+    if (e.type === 'assist') return { kind: 'dl', kg: r.kg, from: r.kg, goal: item.hi, same: true, cb };
     const base = r.kind === 'up' ? r.from : r.kg;
-    return { kind: 'dl', kg: deloadKg(base, step, stack), from: base, goal: item.hi };
+    return { kind: 'dl', kg: deloadKg(base, step, stack, cb ? COMEBACK_KG : DELOAD_KG), from: base, goal: item.hi, cb };
   }
   return r;
 }
@@ -59,7 +60,9 @@ function progOf(ex, item, light) {
 function progText(r, e) {
   const unit = e.type === 'assist' ? 'помощь ' : '', kg = v => unit + fmt(v) + ' кг';
   if (r.kind === 'up') return { w: '↑ ' + kg(r.kg), hint: `${e.type === 'assist' ? 'Пора снизить помощь' : 'Пора прибавить'}: в прошлый раз ${fmt(r.from)} кг × ${r.reps}+ во всех подходах` };
-  if (r.kind === 'dl') return { w: kg(r.kg), hint: r.same ? 'Разгрузка: помощь та же, подходов меньше, без отказа' : `Разгрузка: ${fmt(r.kg)} кг (−15 % от рабочих ${fmt(r.from)} кг), без отказа — оставь 2–3 повтора в запасе` };
+  if (r.kind === 'dl') return { w: kg(r.kg), hint: r.cb
+    ? (r.same ? 'После перерыва: помощь та же, подходов меньше' : `После перерыва: ${fmt(r.kg)} кг (−10 % от рабочих ${fmt(r.from)} кг), без отказа`)
+    : (r.same ? 'Разгрузка: помощь та же, подходов меньше, без отказа' : `Разгрузка: ${fmt(r.kg)} кг (−15 % от рабочих ${fmt(r.from)} кг), без отказа — оставь 2–3 повтора в запасе`) };
   if (r.kind === 'down') return { w: kg(r.kg), hint: `Повторов не хватило при ${fmt(r.from)} кг — ${e.type === 'assist' ? 'добавь помощи' : 'сбавь вес'}` };
   if (r.kind === 'same') return { w: kg(r.kg), hint: (r.held === 'disc' ? 'Без прибавки: был дискомфорт. ' : r.held === 'light' ? 'Без прибавки: облегчённый день. ' : r.held === 'hard' ? 'Без прибавки: подходы были тяжёлыми. ' : '') + `Цель: ${r.goal} повт. в каждом подходе` };
   return { w: '', hint: '' };
@@ -76,11 +79,37 @@ function negReady() {
   return a != null && bw && a < bw * 0.3;
 }
 // Упражнения дня с учётом этапа пути к подтягиванию.
-function dayItems(dayId, dl) {
+function dayItems(dayId, mode) {
   const day = D.program.days[dayId]; if (!day) return [];
   const neg = negReady();
   const list = day.items.filter(x => x.pull !== 'neg' || neg);
-  return dl ? list.map(x => ({ ...x, sets: deloadSets(x.sets), dl: true })) : list;
+  return mode ? list.map(x => ({ ...x, sets: deloadSets(x.sets, mode), dl: mode })) : list;
+}
+
+// Режим недели: 'dl' — разгрузка (авто каждые 6 недель, можно пропустить или включить), 'cb' — после перерыва, null — обычная
+const dlAnchor = () => D.settings.dlAnchor ? pk(D.settings.dlAnchor) : DELOAD_FROM;
+function weekMode(d) {
+  if (D.settings.cbWeek === dk(monday(d))) return 'cb';
+  return deloadStart(d, dlAnchor(), D.settings.dlOff || {}) ? 'dl' : null;
+}
+const lowCheck = c => { const v = c ? [c.sleep, c.energy, c.sore] : []; return v.length === 3 && v.every(Boolean) && (v.filter(x => x === 1).length >= 2 || v.reduce((a, b) => a + b, 0) <= 5); };
+// Карточка режима недели на экране «Сегодня»: баннер, совет по самочувствию, подсказка после паузы
+function vWeekMode(sel, now) {
+  const mk = dk(monday(sel)), mode = weekMode(sel), cur = dk(monday(now)) === mk, nxt = mk >= dk(monday(now));
+  const card = (t, tag, txt, btns) => `<div class="card" style="border-color:var(--acc)"><div class="card-h"><h2>${t}</h2>${tag ? `<span class="tag acc">${tag}</span>` : ''}</div><p class="muted" style="margin:6px 0 10px">${txt}</p>${btns}</div>`;
+  if (mode === 'dl') return card('Разгрузочная неделя', 'авто', `Подходов меньше, вес на 15 % легче, без отказа — оставляй 2–3 повтора в запасе. Следующая разгрузка — с ${fmtDate(deloadNext(sel, dlAnchor()))}.`,
+    nxt ? '<button class="btn" data-a="dl-skip">Сделать неделю обычной</button>' : '');
+  if (mode === 'cb') return card('Неделя после перерыва', '', 'Подходов на один меньше, вес на 10 % легче, без отказа. Потом всё вернётся как было.', nxt ? '<button class="btn" data-a="cb-off">Сделать неделю обычной</button>' : '');
+  if (!nxt) return '';
+  const done = D.workouts.filter(w => w.done).map(w => w.date).sort(), last = done.length ? pk(done[done.length - 1]) : null;
+  const gap = last ? Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - last) / 86400000) : 0;
+  const lows = D.workouts.filter(w => w.done && lowCheck(w.check) && (now - pk(w.date)) / 86400000 <= 10).length;
+  const recent = [1, 2].some(i => weekMode(addDays(monday(sel), -7 * i)) === 'dl');
+  if (cur && gap >= 5) return card('Давно не было тренировок', gap + ' дн.', 'Если был перерыв (болел, уезжал), начни неделю мягко: подходов на один меньше, вес на 10 % легче.',
+    '<button class="btn main" data-a="cb-on">Облегчённая неделя</button>');
+  if (cur && lows >= 2 && !recent && D.settings.dlAdv !== mk) return card('Похоже, копится усталость', '', 'Два раза за последние дни ты отметил плохое самочувствие. Может, сделать эту неделю разгрузочной?',
+    '<button class="btn main" data-a="dl-on">Сделать разгрузкой</button><button class="btn ghost" style="margin-top:8px" data-a="dl-adv-no">Не надо</button>');
+  return cur ? `<div style="display:flex;gap:8px;margin:0 0 12px"><button class="btn ghost small-btn" data-a="dl-on">Разгрузка на этой неделе</button><button class="btn ghost small-btn" data-a="cb-on">Был перерыв</button></div>` : '';
 }
 
 function repsLabel(x) {
@@ -145,7 +174,7 @@ function vToday() {
   if (selDay === tk) selDay = null;
   const sel = selDay ? pk(selDay) : now, key = dk(sel), p = planOf(sel);
   const isToday = key === tk, past = key < tk;
-  const dlBan = deloadStart(sel) ? `<div class="card" style="border-color:var(--acc)"><div class="card-h"><h2>Разгрузочная неделя</h2><span class="tag acc">авто</span></div><p class="muted" style="margin:6px 0 0">Подходов меньше, вес на 15 % легче, без отказа — оставляй 2–3 повтора в запасе. Следующая разгрузка — с ${fmtDate(deloadNext(sel))}.</p></div>` : '';
+  const dlBan = vWeekMode(sel, now);
   let h = `<div class="top"><h1>${fmtDate(sel)}</h1>${isToday ? '' : '<button class="btn small-btn" data-a="day" data-k="">Сегодня</button>'}</div>` + vWeek(sel, now) + dlBan;
   if (isToday && D.active) {
     const w = D.active, day = D.program.days[w.day], n = w.items.reduce((a, it) => a + workSets(it).length, 0);
@@ -156,7 +185,7 @@ function vToday() {
   const done = doneOn(key);
   if (done) return h + vDone(done);
   if (isTrain(p)) {
-    const day = D.program.days[p], dl = !!deloadStart(sel), items = dayItems(p, dl);
+    const day = D.program.days[p], mode = weekMode(sel), items = dayItems(p, mode);
     h += `<div class="card"><div class="card-h"><h2>${esc(day.name)}</h2>${past ? '<span class="tag warn">пропущено</span>' : `<span class="tag dur">≈ ${dayMinutes({ items })} мин</span>`}</div>`;
     if (sel.getDay() === 1 && !past) h += isToday && weighedOn(key)
       ? `<p class="weigh-line done">${I.check} Взвесился — ${fmt(D.settings.weight)} кг</p>`
@@ -215,7 +244,7 @@ function vDone(w) {
   const day = D.program.days[w.day], recs = new Set((w.records || []).map(r => r.ex));
   const min = w.end && w.start ? Math.round((w.end - w.start - (w.paused || 0)) / 60000) : null, ton = tonnage(w);
   let h = `<div class="card"><div class="card-h"><div><h2>${esc(day ? day.name : 'Тренировка')}</h2>
-    <div class="muted small">${[min ? min + ' мин' : '', ton ? ton.toLocaleString('ru-RU') + ' кг' : '', w.deload ? 'разгрузка' : '', w.light ? 'облегчённо' : ''].filter(Boolean).join(' · ')}</div></div>
+    <div class="muted small">${[min ? min + ' мин' : '', ton ? ton.toLocaleString('ru-RU') + ' кг' : '', w.deload ? (w.deload === 'cb' ? 'после перерыва' : 'разгрузка') : '', w.light ? 'облегчённо' : ''].filter(Boolean).join(' · ')}</div></div>
     <span class="tag acc">сделано</span></div><ul class="exl">`;
   for (const it of w.items) {
     const e = EX[it.ex], sets = workSets(it); if (!sets.length) continue;
@@ -561,6 +590,15 @@ document.addEventListener('click', async ev => {
       if (!v || v < 35 || v > 250) { toast('Впиши вес в кг'); return; }
       D.settings.weight = Math.round(v * 10) / 10; D.settings.weighed = key; await saveKV('settings');
       closeSheet(); render(); toast(`${fmt(D.settings.weight)} кг — записал`); break;
+    }
+    case 'dl-skip': case 'dl-on': case 'cb-on': case 'cb-off': case 'dl-adv-no': {
+      const now = new Date(), base = (selDay && dk(monday(pk(selDay))) >= dk(monday(now))) ? pk(selDay) : now, mk = dk(monday(base)), S = D.settings;
+      if (a === 'dl-skip') { S.dlOff = { ...(S.dlOff || {}), [mk]: 1 }; S.dlAnchor = mk; }              // пропуск: следующие 6 недель считаем от этой
+      else if (a === 'dl-on') { if (S.dlOff) delete S.dlOff[mk]; S.dlAnchor = mk; if (S.cbWeek === mk) delete S.cbWeek; }   // включил: цикл начинается с этой недели
+      else if (a === 'cb-on') S.cbWeek = dk(monday(now));
+      else if (a === 'cb-off') delete S.cbWeek;
+      else S.dlAdv = dk(monday(now));
+      await saveKV('settings'); render(); break;
     }
     case 'weighopen': sheetWeigh(); break;
     case 'weighskip': D.settings.weighSkip = dk(new Date()); await saveKV('settings'); closeSheet(); break;

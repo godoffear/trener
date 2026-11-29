@@ -98,27 +98,29 @@ function buildPreset(id) {
 }
 const hasGrav = () => Object.values(D.program.days).some(d => d.items.some(x => x.ex === 'gravitron'));
 
-// ───── Разгрузочная неделя (43.0) ─────
-// Каждая 6-я неделя: первая — с понедельника 30.11.2026, дальше +6 недель (5 рабочих, 1 разгрузочная).
+// ───── Разгрузочная неделя и неделя после перерыва (43.0) ─────
+// Разгрузка: каждая 6-я неделя (5 рабочих + 1 разгрузочная), первая — с понедельника 30.11.2026.
 // Подходов ~60 % (3→2, 4→2, минимум 2), вес −15 % от рабочего (по реальным плитам зала), повторы те же, без отказа.
-const DELOAD_FROM = new Date(2026, 10, 30), DELOAD_EVERY = 6, DELOAD_KG = 0.85;
-function deloadStart(d) {  // понедельник разгрузочной недели, в которую попадает дата d, или null
-  const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
-  const w = Math.round((m - DELOAD_FROM) / 604800000);
-  return w >= 0 && w % DELOAD_EVERY === 0 ? m : null;
+// После перерыва (болел, уезжал): подходов на один меньше, вес −10 %.
+// Сдвиг цикла: anchor — понедельник, от которого считаются 6 недель; off — недели, где разгрузку пропустили.
+const DELOAD_FROM = new Date(2026, 10, 30), DELOAD_EVERY = 6, DELOAD_KG = 0.85, COMEBACK_KG = 0.9;
+const _mon = d => { const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
+const _key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function deloadStart(d, anchor, off) {  // понедельник разгрузочной недели, в которую попадает дата d, или null
+  const m = _mon(d), w = Math.round((m - (anchor || DELOAD_FROM)) / 604800000);
+  return w >= 0 && w % DELOAD_EVERY === 0 && !(off && off[_key(m)]) ? m : null;
 }
-function deloadNext(d) {   // понедельник ближайшей разгрузочной недели после недели даты d
-  const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
-  const w = Math.max(-1, Math.round((m - DELOAD_FROM) / 604800000)), n = (Math.floor(w / DELOAD_EVERY) + 1) * DELOAD_EVERY;
-  const r = new Date(DELOAD_FROM); r.setDate(r.getDate() + n * 7); return r;
+function deloadNext(d, anchor) {   // понедельник ближайшей разгрузки после недели даты d
+  const a = anchor || DELOAD_FROM, w = Math.max(-1, Math.round((_mon(d) - a) / 604800000)), n = (Math.floor(w / DELOAD_EVERY) + 1) * DELOAD_EVERY;
+  const r = new Date(a); r.setDate(r.getDate() + n * 7); return r;
 }
-const deloadSets = n => n <= 2 ? n : Math.max(2, Math.round(n * 0.6));
-function deloadKg(base, step, stack) {   // вес разгрузки: −15 %, ближайшая реальная плита, не выше рабочего
-  const t = base * DELOAD_KG;
+const deloadSets = (n, mode) => mode === 'cb' ? (n <= 2 ? n : n - 1) : (n <= 2 ? n : Math.max(2, Math.round(n * 0.6)));
+function deloadKg(base, step, stack, k) {   // вес: ближайшая реальная плита к base×k, не выше рабочего
+  const t = base * (k || DELOAD_KG);
   if (stack && stack.length) {
     const low = stack.filter(x => x <= base + 0.001); if (!low.length) return base;
     return low.reduce((a, b) => Math.abs(b - t) < Math.abs(a - t) - 1e-9 ? b : a);
   }
-  const st = step || 2.5, k = Math.round(t / st) * st;
-  return Math.max(0, Math.round(Math.min(k, base) * 100) / 100);
+  const st = step || 2.5, q = Math.round(t / st) * st;
+  return Math.max(0, Math.round(Math.min(q, base) * 100) / 100);
 }
