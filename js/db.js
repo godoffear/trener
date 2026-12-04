@@ -87,6 +87,19 @@ async function dbLoad() {
   if (D.program.v < 18) { const C = D.program.days.C; if (C && C.name === 'Плечи и руки') for (const x of C.items) if (x.ex === 'cable_woodchop') { x.ex = 'db_side_bend'; x.sets = 3; x.lo = 12; x.hi = 15; x.rest = restOf('db_side_bend'); delete x.step; } }
   // v18 → v19 (42.0): в четверге (C) подъёмы в стороны на блоке — 3 подхода вместо 4
   if (D.program.v < 19) { const C = D.program.days.C; if (C && C.name === 'Плечи и руки') for (const x of C.items) if (x.ex === 'cable_lat_raise' && x.sets === 4) x.sets = 3; }
+  // v19 → v20: Чт гантели → отдельная боковая планка; Пт планка → гантели в суперсете. Историю и незавершённую тренировку не трогаем.
+  if (D.program.v < 20) {
+    const C = D.program.days.C, Fri = D.program.days.D;
+    if (C && C.name === 'Плечи и руки') {
+      const i = C.items.findIndex((x, j) => x.ex === 'lat_raise' && x.ss && C.items[j - 1]?.ex === 'cable_lat_raise');
+      if (i >= 0) C.items.splice(i, 1);
+      if (!C.items.some(x => x.ex === 'side_plank')) C.items.push({ ex: 'side_plank', sets: 3, lo: 30, hi: 40, rest: restOf('side_plank') });
+    }
+    if (Fri && Fri.name === 'Верх: грудь, спина, дельты') {
+      const i = Fri.items.findIndex((x, j) => x.ex === 'side_plank' && x.ss && Fri.items[j - 1]?.ex === 'cable_lat_raise');
+      if (i >= 0) Fri.items.splice(i, 1, { ex: 'lat_raise', sets: 3, lo: 12, hi: 15, rest: restOf('lat_raise'), ss: true });
+    }
+  }
   if (D.program.v !== PROGRAM_V) { D.program.v = PROGRAM_V; await dbPut('kv', { id: 'program', val: D.program }); }
   D.active = get('active') || null;
   D.insights = get('insights') || { weekly: [], plateaus: [] };
