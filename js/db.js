@@ -100,6 +100,17 @@ async function dbLoad() {
       if (i >= 0) Fri.items.splice(i, 1, { ex: 'lat_raise', sets: 3, lo: 12, hi: 15, rest: restOf('lat_raise'), ss: true });
     }
   }
+  // v20 → v21: убрать наклоны с гантелью для косых из четверга;
+  // вернуть боковую планку в конец пятницы, сохранив разведение гантелей для плеч.
+  // Завершённые и текущие тренировки не затрагиваем.
+  if (D.program.v < 21) {
+    const C = D.program.days.C, Fri = D.program.days.D;
+    if (C && C.name === 'Плечи и руки') C.items = C.items.filter(x => x.ex !== 'db_side_bend');
+    if (Fri && Fri.name === 'Верх: грудь, спина, дельты') {
+      Fri.items = Fri.items.filter(x => x.ex !== 'side_plank');
+      Fri.items.push({ ex: 'side_plank', sets: 3, lo: 30, hi: 40, rest: restOf('side_plank') });
+    }
+  }
   if (D.program.v !== PROGRAM_V) { D.program.v = PROGRAM_V; await dbPut('kv', { id: 'program', val: D.program }); }
   D.active = get('active') || null;
   D.insights = get('insights') || { weekly: [], plateaus: [] };
