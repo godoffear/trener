@@ -111,6 +111,16 @@ async function dbLoad() {
       Fri.items.push({ ex: 'side_plank', sets: 3, lo: 30, hi: 40, rest: restOf('side_plank') });
     }
   }
+  // v21 → v22: Пт — заменить планку наклонами с гантелью в суперсете
+  // непосредственно после подъёма ног. Чт, историю и текущую тренировку не трогать.
+  if (D.program.v < 22) {
+    const Fri = D.program.days.D;
+    if (Fri && Fri.name === 'Верх: грудь, спина, дельты') {
+      Fri.items = Fri.items.filter(x => x.ex !== 'side_plank' && x.ex !== 'db_side_bend');
+      const i = Fri.items.findIndex(x => x.ex === 'chair_lr');
+      if (i >= 0) Fri.items.splice(i + 1, 0, { ex: 'db_side_bend', sets: 3, lo: 12, hi: 15, rest: restOf('db_side_bend'), ss: true });
+    }
+  }
   if (D.program.v !== PROGRAM_V) { D.program.v = PROGRAM_V; await dbPut('kv', { id: 'program', val: D.program }); }
   D.active = get('active') || null;
   D.insights = get('insights') || { weekly: [], plateaus: [] };
