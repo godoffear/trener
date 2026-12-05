@@ -121,6 +121,15 @@ async function dbLoad() {
       if (i >= 0) Fri.items.splice(i + 1, 0, { ex: 'db_side_bend', sets: 3, lo: 12, hi: 15, rest: restOf('db_side_bend'), ss: true });
     }
   }
+  // v22 → v23: только в авторском четверге заменить EZ-сгибание на наклонное сгибание с гантелями.
+  // Вторник, суперсеты, текущую и завершённые тренировки не менять.
+  if (D.program.v < 23) {
+    const Thu = D.program.days.C;
+    if (Thu && Thu.name === 'Плечи и руки') {
+      const i = Thu.items.findIndex((x, j) => x.ex === 'ez_curl' && Thu.items[j - 1]?.ex === 'face_pull');
+      if (i >= 0) { Thu.items[i].ex = 'incl_curl'; delete Thu.items[i].step; }
+    }
+  }
   if (D.program.v !== PROGRAM_V) { D.program.v = PROGRAM_V; await dbPut('kv', { id: 'program', val: D.program }); }
   D.active = get('active') || null;
   D.insights = get('insights') || { weekly: [], plateaus: [] };
