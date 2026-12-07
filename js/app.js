@@ -1,6 +1,6 @@
 // Тренер — экраны и навигация. Ванильный JS без зависимостей.
 // Отрисовка: функции v*() возвращают HTML-строку, клики ловит один обработчик по data-a.
-const APP_VERSION = '48.0';
+const APP_VERSION = '49.0';
 const UPDATE_REPO = 'godoffear/trener';
 
 // ───── Даты ─────
@@ -45,7 +45,7 @@ const stackOf = ex => { const e = EX[ex]; return e.stack && !(e.equip === 'dumbb
 function progOf(ex, item, light) {
   const e = EX[ex]; if (e.type !== 'w' && e.type !== 'assist') return { kind: 'none' };
   const sessions = exHistory(ex).filter(h => sameMode(h, ex) && !h.deload).map(h => { const ws = workSets(h.it), rated = ws.filter(x => x.feel); return { sets: ws, disc: h.it.disc || [], light: !!h.light, hard: rated.length >= 2 && rated.filter(x => x.feel === 3).length * 2 >= rated.length, easy: rated.length >= 2 && rated.every(x => x.feel === 1) }; });
-  const step = item.step != null ? item.step : e.step, stack = stackOf(ex);
+  const step = e.equip === 'barbell' && modeOf(ex) === 'total' ? 2 : item.step != null ? item.step : e.step, stack = stackOf(ex);
   const r = Progression.suggest({ assist: e.type === 'assist', sessions, lo: item.lo, hi: item.hi, step, planSets: item.sets, light: !!light, stack });
   // Разгрузочная неделя: вес −15 % от рабочего (в гравитроне помощь та же), история разгрузок в прогрессию не идёт
   if (item.dl && r.kind !== 'start' && r.kind !== 'none' && r.kg != null) {
@@ -122,7 +122,7 @@ const needsPick = x => (EX[x.ex].type === 'w' || EX[x.ex].type === 'assist') && 
 // Как считается вес: 'total' — общий (штанга, блок, стек тренажёра), 'each' — на каждую сторону / одну гантель.
 // В подходе запоминается (s.wm), чтобы прошлые записи не менялись, если потом переключить; сравниваются только подходы в одном режиме.
 const defMode = ex => EX[ex].defWm || (EX[ex].equip === 'dumbbell' ? 'each' : 'total');
-const modeOf = ex => (D.settings.wmode && D.settings.wmode[ex]) || defMode(ex);
+const modeOf = ex => EX[ex].equip === 'barbell' ? 'total' : (D.settings.wmode && D.settings.wmode[ex]) || defMode(ex);
 const setMode = (s, ex) => s.wm || defMode(ex);
 const sameMode = (h, ex) => { const ws = workSets(h.it); return !ws.length || setMode(ws[0], ex) === modeOf(ex); };
 const modeNote = ex => { const e = EX[ex], m = modeOf(ex); if (e.type !== 'w') return '';

@@ -43,6 +43,18 @@ function defaultSettings() {
 // D — всё в памяти. Новые поля добавляй в defaultSettings, старые не переименовывай.
 const D = { settings: null, program: null, active: null, insights: null, workouts: [], walks: [], body: [], hlog: {} };
 
+// Одноразовая точечная коррекция фактической тренировки; программу будущих дней не меняем.
+function fixInclineWorkout(w) {
+  if (!w || w.id !== 'mxcnuh5jhglp' || w.date !== '2026-12-07' || w.day !== 'A' || !w.done) return false;
+  const it = w.items && w.items.find(x => x.ex === 'incl_db' && x.sets && x.sets.length === 3);
+  if (!it || it.sets.some((s, i) => s.kg !== 20 || s.reps !== [6, 8, 8][i])) return false;
+  it.orig = 'incl_db';
+  it.ex = 'incl_bb';
+  for (const s of it.sets) s.wm = 'total';
+  it.note = [it.note, 'Уточнение: 20 кг блинов суммарно (без грифа); упражнение с гантелями открыто только ради таймера.'].filter(Boolean).join('\n');
+  return true;
+}
+
 async function dbLoad() {
   await dbOpen();
   const kv = await dbAll('kv'), get = id => (kv.find(x => x.id === id) || {}).val;
@@ -145,6 +157,11 @@ async function dbLoad() {
     const w = (await dbAll('workouts')).find(x => x.id === 'mvubts3oe8yw'), g = w && w.items.find(i => i.ex === 'goblet');
     if (g) { g.ex = 'machine_squat'; await dbPut('workouts', w); }
     D.settings.fix22 = 1; await dbPut('kv', { id: 'settings', val: D.settings });
+  }
+  if (!D.settings.fix49) {
+    const w = (await dbAll('workouts')).find(x => x.id === 'mxcnuh5jhglp');
+    if (fixInclineWorkout(w)) await dbPut('workouts', w);
+    D.settings.fix49 = 1; await dbPut('kv', { id: 'settings', val: D.settings });
   }
   D.workouts = (await dbAll('workouts')).sort((a, b) => a.date < b.date ? -1 : 1);
   D.walks = (await dbAll('walks')).sort((a, b) => a.date < b.date ? -1 : 1);

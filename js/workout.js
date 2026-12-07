@@ -5,7 +5,7 @@ let entry = null, restTimer = 0, wakeLock = null, checkSt = null;
 const saveActive = () => saveKV('active');
 let noteT = 0;
 const curItem = () => D.active.items[D.active.cur];
-const itemStep = it => it.plan.step != null ? it.plan.step : EX[it.ex].step;
+const itemStep = it => EX[it.ex].equip === 'barbell' && modeOf(it.ex) === 'total' ? 2 : it.plan.step != null ? it.plan.step : EX[it.ex].step;
 const workSets = it => (it.sets || []).filter(s => !s.warm);
 const e1rm = (kg, reps) => kg * (1 + reps / 30);
 const lastSession = ex => { const h = exHistory(ex).filter(x => sameMode(x, ex)); return h.length ? h[h.length - 1] : null; };
@@ -64,12 +64,12 @@ function ensureEntry() {
   };
 }
 
-// Блины на сторону для штанги (гриф 20 кг)
+// Записан только общий вес блинов с двух сторон, без веса грифа.
 function plates(kg) {
-  const side = (kg - 20) / 2; if (!(side > 0)) return kg === 20 ? 'пустой гриф' : '';
+  const side = kg / 2; if (!(side > 0)) return '';
   let r = side; const out = [];
-  for (const p of [25, 20, 15, 10, 5, 2.5, 1.25]) while (r >= p - 1e-9) { out.push(p); r -= p; }
-  return `гриф 20 + на сторону ${out.map(fmt).join(' + ')}${r > 0.01 ? ' (не собрать точно)' : ''}`;
+  for (const p of [25, 20, 15, 10, 5, 2.5, 1.25, 1]) while (r >= p - 1e-9) { out.push(p); r -= p; }
+  return `на сторону ${out.map(fmt).join(' + ')}${r > 0.01 ? ' (не собрать точно)' : ''} · гриф не учтён`;
 }
 
 function vWorkout() {
@@ -99,7 +99,7 @@ function vWorkout() {
 
   // Ввод подхода
   const md = modeOf(it.ex);
-  const kgLabel = e.type === 'assist' ? 'Помощь' : md === 'each' ? (e.equip === 'dumbbell' ? 'Кг (1 гант.)' : 'Кг (сторона)') : e.equip === 'dumbbell' ? 'Кг (обе)' : 'Кг';
+  const kgLabel = e.type === 'assist' ? 'Помощь' : e.equip === 'barbell' ? 'Кг блинов (обе стороны, без грифа)' : md === 'each' ? (e.equip === 'dumbbell' ? 'Кг (1 гант.)' : 'Кг (сторона)') : e.equip === 'dumbbell' ? 'Кг (обе)' : 'Кг';
   const stepper = (f, label, val, mode) => `<div class="field line"><label>${label}</label><div class="stepper">
     <button class="ibtn" data-a="wo-dec" data-f="${f}">−</button><input class="inp num" id="e-${f}" inputmode="${mode}" value="${val != null ? fmt(val) : ''}">
     <button class="ibtn" data-a="wo-inc" data-f="${f}">+</button></div></div>`;
@@ -129,7 +129,7 @@ function vWorkout() {
     <textarea class="inp note-inp" id="n-text" rows="2" maxlength="300" placeholder="Комментарий: сиденье на 4, хват уже… Покажется в следующий раз">${esc(it.note || '')}</textarea>
     ${e.type === 'w' ? `<p class="muted small" style="margin:0 0 10px">Нет такого веса? Возьми ближайший: меньше — сделай побольше повторов, больше — поменьше (но не меньше ${it.plan.lo}). Впиши тот вес, что взял, — дальше приложение считает от него.</p>` : ''}
     ${e.base && e.type === 'w' ? (it.warm ? `<button class="warm on" data-a="wo-warm">✓ разминка сделана</button>` : `<button class="warm" data-a="wo-warm"><i></i>Разминка: ${e.equip === 'barbell' ? 'пустой гриф' : 'лёгкий вес'} × 10–12</button>`) : ''}
-    ${e.type === 'w' ? `<div class="wmode"><button class="chip${md === 'total' ? ' on' : ''}" data-a="wo-wmode" data-v="total">${e.equip === 'dumbbell' ? 'Вес обеих вместе' : 'Общий вес'}</button><button class="chip${md === 'each' ? ' on' : ''}" data-a="wo-wmode" data-v="each">${e.equip === 'dumbbell' ? 'Вес одной гантели' : 'Вес на сторону'}</button></div>` : ''}
+    ${e.type === 'w' && e.equip !== 'barbell' ? `<div class="wmode"><button class="chip${md === 'total' ? ' on' : ''}" data-a="wo-wmode" data-v="total">${e.equip === 'dumbbell' ? 'Вес обеих вместе' : 'Общий вес'}</button><button class="chip${md === 'each' ? ' on' : ''}" data-a="wo-wmode" data-v="each">${e.equip === 'dumbbell' ? 'Вес одной гантели' : 'Вес на сторону'}</button></div>` : ''}
     <div class="wo-tools"><button class="btn ghost" data-a="wo-swap">Заменить</button></div>
     <button class="btn ghost danger" style="margin-top:6px" data-a="wo-cancel">Отменить тренировку без записи</button></details>`;
   h += `${it.ss && w.cur > 0 ? `<button class="btn ghost" data-a="wo-go" data-i="${w.cur - 1}">‹ К «${esc(EX[w.items[w.cur - 1].ex].name)}»</button>` : ''}
@@ -279,7 +279,9 @@ function logSet(fromHold) {
   else {
     if (!entry.reps) return toast('Впиши повторы');
     s.reps = Math.round(entry.reps);
-    if (e.type !== 'bw') { if (entry.kg == null) return toast(e.type === 'assist' ? 'Впиши помощь' : 'Впиши вес'); s.kg = entry.kg; if (e.type === 'w') s.wm = modeOf(it.ex); }
+    if (e.type !== 'bw') { if (entry.kg == null) return toast(e.type === 'assist' ? 'Впиши помощь' : 'Впиши вес');
+      if (e.equip === 'barbell' && modeOf(it.ex) === 'total' && entry.kg % 2 !== 0) return toast('Блины на двух сторонах: впиши чётный общий вес');
+      s.kg = entry.kg; if (e.type === 'w') s.wm = modeOf(it.ex); }
   }
   it.sets.push(s); rateT = { i: w.cur, k: it.sets.length - 1 };
   const more = it.extra || workSets(it).length < it.plan.sets || w.cur < w.items.length - 1;
