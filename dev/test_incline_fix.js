@@ -39,12 +39,45 @@ const savedProgram = JSON.stringify(backup.program);
 const savedWorkout = backup.workouts.find(x => x.id === 'mxcnuh5jhglp');
 assert.ok(savedWorkout, 'real backup has the target workout');
 const savedNote = savedWorkout.items.find(x => x.ex === 'incl_db').note;
+const originalWorkout = JSON.stringify(savedWorkout);
 assert.equal(fix(savedWorkout), true, 'migration works on actual pre-update data');
 assert.ok(savedWorkout.items.find(x => x.ex === 'incl_bb').note.startsWith(savedNote), 'original note is preserved');
 assert.deepEqual(Array.from(savedWorkout.items.find(x => x.ex === 'incl_bb').sets, s => [s.kg, s.reps, s.wm]), [[20,6,'total'],[20,8,'total'],[20,8,'total']]);
 assert.equal(JSON.stringify(backup.program), savedProgram, 'real Monday plan remains unchanged');
-const plates = load('workout.js', 'plates');
+const { plates, evenBarbell } = load('workout.js', '({ plates, evenBarbell })');
+assert.equal(evenBarbell(15), 16, 'old odd barbell weights round up for new sessions');
+assert.equal(evenBarbell(17), 18, 'progression suggestion remains even');
+assert.equal(evenBarbell(20), 20);
 assert.match(plates(20), /на сторону 10/);
 assert.match(plates(22), /на сторону 10 \+ 1/);
 assert.doesNotMatch(plates(20), /гриф 20/);
-console.log('incline correction, barbell steps and plates: OK');
+
+// Exercise dbLoad against an in-memory IndexedDB substitute: missing records must not lock out a later backup import.
+async function checkDbLoad(workouts) {
+  const rows = { kv: [
+    { id: 'settings', val: { fix22: 1, fix32: 1 } },
+    { id: 'program', val: { v: 23, days: {} } },
+  ], workouts, walks: [], body: [] };
+  const request = result => { const r = { result }; queueMicrotask(() => r.onsuccess()); return r; };
+  context.PROGRAM_V = 23;
+  context.indexedDB = { open: () => request({
+    transaction: store => ({ objectStore: () => ({
+      getAll: () => request(rows[store]),
+      put: val => {
+        const i = rows[store].findIndex(x => x.id === val.id);
+        if (i < 0) rows[store].push(val); else rows[store][i] = val;
+        return request(val);
+      },
+    }) }),
+  }) };
+  await vm.runInContext('dbLoad()', context);
+  return rows;
+}
+(async () => {
+  const missing = await checkDbLoad([]);
+  assert.equal(missing.kv.find(x => x.id === 'settings').val.fix49, undefined, 'missing workout leaves migration pending');
+  const restored = await checkDbLoad([JSON.parse(originalWorkout)]);
+  assert.equal(restored.kv.find(x => x.id === 'settings').val.fix49, 1, 'migration marked only after applying');
+  assert.equal(restored.workouts[0].items.find(x => x.orig === 'incl_db').ex, 'incl_bb');
+  console.log('incline correction, barbell steps and plates: OK');
+})().catch(err => { console.error(err); process.exitCode = 1; });

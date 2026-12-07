@@ -47,12 +47,14 @@ function progOf(ex, item, light) {
   const sessions = exHistory(ex).filter(h => sameMode(h, ex) && !h.deload).map(h => { const ws = workSets(h.it), rated = ws.filter(x => x.feel); return { sets: ws, disc: h.it.disc || [], light: !!h.light, hard: rated.length >= 2 && rated.filter(x => x.feel === 3).length * 2 >= rated.length, easy: rated.length >= 2 && rated.every(x => x.feel === 1) }; });
   const step = e.equip === 'barbell' && modeOf(ex) === 'total' ? 2 : item.step != null ? item.step : e.step, stack = stackOf(ex);
   const r = Progression.suggest({ assist: e.type === 'assist', sessions, lo: item.lo, hi: item.hi, step, planSets: item.sets, light: !!light, stack });
+  if (e.equip === 'barbell' && r.kg != null) r.kg = evenBarbell(r.kg);
   // Разгрузочная неделя: вес −15 % от рабочего (в гравитроне помощь та же), история разгрузок в прогрессию не идёт
   if (item.dl && r.kind !== 'start' && r.kind !== 'none' && r.kg != null) {
     const cb = item.dl === 'cb';
     if (e.type === 'assist') return { kind: 'dl', kg: r.kg, from: r.kg, goal: item.hi, same: true, cb };
     const base = r.kind === 'up' ? r.from : r.kg;
-    return { kind: 'dl', kg: deloadKg(base, step, stack, cb ? COMEBACK_KG : DELOAD_KG), from: base, goal: item.hi, cb };
+    const kg = deloadKg(base, step, stack, cb ? COMEBACK_KG : DELOAD_KG);
+    return { kind: 'dl', kg: e.equip === 'barbell' ? evenBarbell(kg) : kg, from: base, goal: item.hi, cb };
   }
   return r;
 }

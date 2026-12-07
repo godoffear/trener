@@ -160,8 +160,10 @@ async function dbLoad() {
   }
   if (!D.settings.fix49) {
     const w = (await dbAll('workouts')).find(x => x.id === 'mxcnuh5jhglp');
-    if (fixInclineWorkout(w)) await dbPut('workouts', w);
-    D.settings.fix49 = 1; await dbPut('kv', { id: 'settings', val: D.settings });
+    if (fixInclineWorkout(w)) {
+      await dbPut('workouts', w);
+      D.settings.fix49 = 1; await dbPut('kv', { id: 'settings', val: D.settings });
+    }
   }
   D.workouts = (await dbAll('workouts')).sort((a, b) => a.date < b.date ? -1 : 1);
   D.walks = (await dbAll('walks')).sort((a, b) => a.date < b.date ? -1 : 1);

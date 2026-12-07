@@ -62,7 +62,11 @@ function ensureEntry() {
     reps: last ? last.reps : prevSet ? prevSet.reps : it.plan.lo,
     sec: last ? last.sec : prevSet && prevSet.sec ? prevSet.sec : it.plan.lo,
   };
+  if (EX[it.ex].equip === 'barbell' && entry.kg != null) entry.kg = evenBarbell(entry.kg);
 }
+
+// Старые нечётные веса остаются в истории; новые подходы начинаются с чётного общего веса блинов.
+function evenBarbell(kg) { return Math.max(0, Math.ceil(kg / 2) * 2); }
 
 // Записан только общий вес блинов с двух сторон, без веса грифа.
 function plates(kg) {
@@ -472,6 +476,7 @@ document.addEventListener('click', async ev => {
       readEntry(); const it = curItem(), d = a === 'wo-inc' ? 1 : -1;
       const stk = stackOf(it.ex), k0 = entry.kg || 0;
       if (ds.f === 'kg' && stk) entry.kg = d > 0 ? (stk.find(x => x > k0 + 0.001) ?? k0) : ([...stk].reverse().find(x => x < k0 - 0.001) ?? k0);
+      else if (ds.f === 'kg' && EX[it.ex].equip === 'barbell') entry.kg = Math.max(0, d > 0 ? Math.floor(k0 / 2) * 2 + 2 : Math.ceil(k0 / 2) * 2 - 2);
       else if (ds.f === 'kg') entry.kg = Math.max(0, Math.round(((entry.kg || 0) + d * (itemStep(it) || 1)) * 100) / 100);
       if (ds.f === 'reps') entry.reps = Math.max(1, (entry.reps || 0) + d);
       if (ds.f === 'sec') entry.sec = Math.max(5, (entry.sec || 0) + d * 5);
@@ -496,7 +501,7 @@ document.addEventListener('click', async ev => {
     case 'wo-like': {
       const it = curItem(), prev = lastSession(it.ex); if (!prev) return;
       const ps = workSets(prev.it), s = ps[workSets(it).length] || ps[ps.length - 1];
-      Object.assign(entry, { kg: s.kg != null ? s.kg : entry.kg, reps: s.reps || entry.reps, sec: s.sec || entry.sec });
+      Object.assign(entry, { kg: s.kg != null ? (EX[it.ex].equip === 'barbell' ? evenBarbell(s.kg) : s.kg) : entry.kg, reps: s.reps || entry.reps, sec: s.sec || entry.sec });
       render(); break;
     }
     case 'wo-rest-add': w.restUntil = Math.max(w.restUntil, Date.now()) + 30000; saveActive(); restLoop(); { const t = $('#rest-t'); if (t) t.textContent = mmss(w.restUntil - Date.now()); } break;
@@ -504,7 +509,9 @@ document.addEventListener('click', async ev => {
     case 'wo-rest-skip': w.restUntil = 0; saveActive(); clearInterval(restTimer); render(); break;
     case 'wo-set': sheetSet(+ds.i); break;
     case 'wo-set-save': {
-      const s = curItem().sets[+ds.i], g = id => { const x = $(id); return x ? num(x.value) : null; };
+      const it = curItem(), s = it.sets[+ds.i], g = id => { const x = $(id); return x ? num(x.value) : null; };
+      const kg = g('#s-kg');
+      if (EX[it.ex].equip === 'barbell' && kg != null && kg !== s.kg && kg % 2 !== 0) return toast('Блины на двух сторонах: впиши чётный общий вес');
       if ($('#s-sec')) s.sec = g('#s-sec'); else { if ($('#s-kg')) s.kg = g('#s-kg'); s.reps = g('#s-reps'); }
       saveActive(); entry = null; closeSheet(); render(); break;
     }
