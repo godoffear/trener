@@ -30,7 +30,9 @@ const I = {
 };
 
 // ───── План ─────
-const planOf = d => D.program.week[d.getDay()] || 'rest';
+// Разовый перенос 14–20 декабря: порядок A–E сохраняется, обычная неделя не меняется.
+const ONE_WEEK_PLAN = { '2026-12-14': 'rest', '2026-12-15': 'A', '2026-12-16': 'B', '2026-12-17': 'C', '2026-12-18': 'D', '2026-12-19': 'E' };
+const planOf = d => ONE_WEEK_PLAN[dk(d)] || D.program.week[d.getDay()] || 'rest';
 const isTrain = p => !!D.program.days[p];
 
 // Подходы упражнения по всем завершённым тренировкам: [{date, it:{ex,sets,…}}], новые в конце.
