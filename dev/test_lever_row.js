@@ -9,11 +9,32 @@ const load = (file, expose) => {
   return context.__test;
 };
 const EX = load('exercises.js', 'EX');
+const { musclesHTML } = load('muscles.js', '({musclesHTML})');
 const { defaultProgram, restOf, PROGRAM_V } = load('program.js', '({defaultProgram, restOf, PROGRAM_V})');
 assert.equal(PROGRAM_V, 24);
 assert.equal(EX.lever_row_one.defWm, 'each');
 assert.equal(EX.lever_row_one.equip, 'machine');
 assert.equal(EX.lever_row_one.step, 5);
+assert.equal(EX.lever_row_one.img, 'Chest_Supported_Lever_Row');
+for (const frame of ['0.webp', '1.webp']) {
+  const file = path.join(root, 'img', 'ex', EX.lever_row_one.img, frame);
+  assert.ok(fs.statSync(file).size > 1000, `${file} missing or empty`);
+  assert.equal(fs.readFileSync(file).toString('ascii', 8, 12), 'WEBP');
+}
+const map = musclesHTML(EX.lever_row_one);
+assert.ok(map.includes('class="mmap"') && map.includes('mm-p') && map.includes('mm-s'), 'muscle map needs primary and secondary zones');
+assert.ok(map.includes('aria-label="Сзади"') && map.includes('aria-label="Спереди"'));
+assert.equal(musclesHTML(EX.db_row).includes('class="mmap"'), true);
+const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+assert.match(sw, /filter\(Boolean\)/);
+assert.match(sw, /\/0\.webp/);
+assert.match(sw, /\/1\.webp/);
+const app = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
+assert.match(app, /function photosHTML\(e, withMap\)/);
+assert.match(app, /const mus = musclesHTML\(e\)/);
+assert.match(app, /img\/ex\/\$\{e\.img\}\/0\.webp/);
+assert.match(app, /img\/ex\/\$\{e\.img\}\/1\.webp/);
+assert.match(app, /const APP_VERSION = '53\.0'/);
 assert.equal(restOf('lever_row_one'), 120);
 const item = defaultProgram().days.D.items.find(x => x.ex === 'lever_row_one');
 assert.deepEqual([item.sets, item.lo, item.hi, item.rest], [3, 8, 12, 120]);

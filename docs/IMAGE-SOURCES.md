@@ -1,0 +1,3 @@
+# Источники изображений
+
+`img/ex/Chest_Supported_Lever_Row/{0,1}.webp` — файлы `images/chest-supported-t-bar-row/start.webp` и `end.webp` проекта [MarvinNazari/exercise-images](https://github.com/MarvinNazari/exercise-images), коммит `2786aefa4b36a08faeca8114e0d1eb0af3ef6732`. Лицензия репозитория: [CC0 1.0 Universal](https://github.com/MarvinNazari/exercise-images/blob/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/LICENSE). Изображения созданы ИИ, не проверены тренером и демонстрируют двустороннюю тягу на тренажёре с упором грудью; это приблизительная визуализация, а не точная фотография одноручного движения на конкретном тренажёре. Перед выполнением проверь независимый ход рычагов.
