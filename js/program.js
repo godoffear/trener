@@ -10,9 +10,9 @@ const it = (ex, sets, lo, hi, extra) => Object.assign({ ex, sets, lo, hi, rest: 
 // Турника нет: без виса и подъёма ног в висе; путь к подтягиванию — гравитрон Вт/Пт + «доп. подходы» в конце любой тренировки.
 // ss: true — суперсет: делается в паузах предыдущего упражнения, своего времени и своего отдыха не имеет.
 // pull: 'neg' — негативы в гравитроне (в программе v6 не стоят, код оставлен).
-const PROGRAM_V = 23;  // v23: Чт — подъём гантелей на наклонной скамье вместо EZ-сгибания.
+const PROGRAM_V = 24;  // v24: Пт — одноручная тяга рычажного тренажёра вместо гантели.
 // v14 (34.0): отдых — 2 мин у тяжёлых базовых, 75 с у изоляции (диапазон 60–90), 60 с у пресса
-const REST_HEAVY = new Set(['bench', 'incl_db', 'sh_press', 'chest_press', 'incl_press_m', 'gravitron', 'row', 'lat_pd', 'db_row', 'machine_squat', 'smith_rdl', 'leg_press']);
+const REST_HEAVY = new Set(['bench', 'incl_db', 'sh_press', 'chest_press', 'incl_press_m', 'gravitron', 'row', 'lat_pd', 'db_row', 'lever_row_one', 'machine_squat', 'smith_rdl', 'leg_press']);
 const REST_ABS = new Set(['cable_crunch', 'chair_lr']);
 const restOf = ex => REST_HEAVY.has(ex) ? 120 : REST_ABS.has(ex) ? 60 : 75;
 function defaultProgram() {
@@ -32,7 +32,7 @@ function defaultProgram() {
         it('incl_curl', 3, 10, 15), it('rope_ovh', 2, 10, 15), it('pushdown', 3, 10, 15), it('cable_crunch', 3, 10, 15, { ss: true }), it('side_plank', 3, 30, 40),
       ] },
       D: { name: 'Верх: грудь, спина, дельты', items: [
-        it('chest_press', 3, 8, 12), it('incl_press_m', 3, 8, 12), it('gravitron', 3, 6, 10), it('db_row', 3, 8, 12), it('incl_fly', 3, 12, 15),
+        it('chest_press', 3, 8, 12), it('incl_press_m', 3, 8, 12), it('gravitron', 3, 6, 10), it('lever_row_one', 3, 8, 12), it('incl_fly', 3, 12, 15),
         it('cable_lat_raise', 3, 12, 15), it('lat_raise', 3, 12, 15, { ss: true }), it('rear_fly', 3, 12, 15), it('chair_lr', 3, 10, 15), it('db_side_bend', 3, 12, 15, { ss: true }),
       ] },
       E: { name: 'Ноги', items: [

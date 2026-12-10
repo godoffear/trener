@@ -142,6 +142,15 @@ async function dbLoad() {
       if (i >= 0) { Thu.items[i].ex = 'incl_curl'; delete Thu.items[i].step; }
     }
   }
+  // v23 → v24: только авторская пятница. Историю и уже начатую тренировку не трогать.
+  if (D.program.v < 24) {
+    const Fri = D.program.days.D;
+    if (Fri && Fri.name === 'Верх: грудь, спина, дельты') {
+      for (const x of Fri.items) if (x.ex === 'db_row') {
+        x.ex = 'lever_row_one'; x.rest = restOf(x.ex); delete x.step;
+      }
+    }
+  }
   if (D.program.v !== PROGRAM_V) { D.program.v = PROGRAM_V; await dbPut('kv', { id: 'program', val: D.program }); }
   D.active = get('active') || null;
   D.insights = get('insights') || { weekly: [], plateaus: [] };
