@@ -47,7 +47,7 @@ const EX = {
     subs: ['crossover', 'incl_fly', 'low_crossover', 'chest_press', 'db_bench', 'incl_db'],
   },
   chest_press: {
-    name: 'Жим от груди в тренажёре', img: 'Leverage_Chest_Press', group: 'chest', type: 'w', base: true, equip: 'machine', step: 5,
+    name: 'Жим от груди в тренажёре', img: 'Leverage_Chest_Press', group: 'chest', type: 'w', base: true, equip: 'machine', defWm: 'each', step: 5,
     muscles: 'Грудь, передняя дельта, трицепс',
     tech: ['Ручки на уровне середины груди', 'Спина и лопатки прижаты к спинке', 'Жми до почти прямых рук, локти не замыкай', 'Возвращай медленно до растяжения груди'],
     key: ['Лопатки сведены и прижаты к спинке', 'Ручки на уровне середины груди, локти ~45°', 'Вверху не замыкай локти'],

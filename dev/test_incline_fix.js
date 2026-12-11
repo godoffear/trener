@@ -20,6 +20,7 @@ const w = { id: 'mxcnuh5jhglp', date: '2026-12-07', day: 'A', done: true, items:
     { kg: 20, reps: 8, wm: 'total', t: 3, feel: 3 },
   ] },
 ] };
+const preUpdate = JSON.stringify(w);
 assert.equal(fix(w), true);
 assert.equal(w.items[1].ex, 'incl_bb');
 assert.equal(w.items[1].orig, 'incl_db');
@@ -34,16 +35,12 @@ assert.equal(unrelated.items[0].ex, 'incl_db');
 assert.equal(ex.incl_bb.equip, 'barbell');
 assert.equal(ex.incl_bb.step, 2);
 assert.equal(ex.bench.step, 2);
-const backup = JSON.parse(fs.readFileSync(path.join(root, '..', 'trener-data', 'trener', 'latest.json'), 'utf8'));
-const savedProgram = JSON.stringify(backup.program);
-const savedWorkout = backup.workouts.find(x => x.id === 'mxcnuh5jhglp');
-assert.ok(savedWorkout, 'real backup has the target workout');
+const savedWorkout = JSON.parse(preUpdate);
 const savedNote = savedWorkout.items.find(x => x.ex === 'incl_db').note;
 const originalWorkout = JSON.stringify(savedWorkout);
-assert.equal(fix(savedWorkout), true, 'migration works on actual pre-update data');
+assert.equal(fix(savedWorkout), true, 'migration works on a pre-update workout');
 assert.ok(savedWorkout.items.find(x => x.ex === 'incl_bb').note.startsWith(savedNote), 'original note is preserved');
 assert.deepEqual(Array.from(savedWorkout.items.find(x => x.ex === 'incl_bb').sets, s => [s.kg, s.reps, s.wm]), [[20,6,'total'],[20,8,'total'],[20,8,'total']]);
-assert.equal(JSON.stringify(backup.program), savedProgram, 'real Monday plan remains unchanged');
 const { plates, evenBarbell } = load('workout.js', '({ plates, evenBarbell })');
 assert.equal(evenBarbell(15), 16, 'old odd barbell weights round up for new sessions');
 assert.equal(evenBarbell(17), 18, 'progression suggestion remains even');

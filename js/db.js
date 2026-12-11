@@ -55,10 +55,28 @@ function fixInclineWorkout(w) {
   return true;
 }
 
+// В этой тренировке 55 кг означали сумму блинов с двух сторон.
+// Старые тренировки с неизвестным смыслом веса не трогаем.
+function fixChestPressWorkout(w) {
+  if (!w || w.id !== 'mxicilga33p3' || w.date !== '2026-12-11' || w.day !== 'D' || !w.done) return false;
+  const it = w.items && w.items.find(x => x.ex === 'chest_press');
+  if (!it || !it.sets) return false;
+  let changed = false;
+  for (const s of it.sets) if (s.kg === 55 && s.wm === 'total') {
+    s.kg = 27.5; s.wm = 'each'; changed = true;
+  }
+  return changed;
+}
+
 async function dbLoad() {
   await dbOpen();
   const kv = await dbAll('kv'), get = id => (kv.find(x => x.id === id) || {}).val;
   D.settings = Object.assign(defaultSettings(), get('settings'));
+  if (!D.settings.chestPressEachMode) {
+    D.settings.wmode = Object.assign({}, D.settings.wmode, { chest_press: 'each' });
+    D.settings.chestPressEachMode = 1;
+    await dbPut('kv', { id: 'settings', val: D.settings });
+  }
   D.program = get('program') || defaultProgram();
   // 0.5: программа v2 (около часа, отдых 90/60 с) — заменяем старую, дни недели оставляем
   // v1–v5 → v6 (0.17): новая программа по решению Андрея (суперсеты, без grav_neg/face_pull/plank); дни недели остаются
@@ -172,6 +190,14 @@ async function dbLoad() {
     if (fixInclineWorkout(w)) {
       await dbPut('workouts', w);
       D.settings.fix49 = 1; await dbPut('kv', { id: 'settings', val: D.settings });
+    }
+  }
+  if (!D.settings.fixChestPressDec11) {
+    const w = (await dbAll('workouts')).find(x => x.id === 'mxicilga33p3');
+    if (fixChestPressWorkout(w)) {
+      await dbPut('workouts', w);
+      D.settings.fixChestPressDec11 = 1;
+      await dbPut('kv', { id: 'settings', val: D.settings });
     }
   }
   D.workouts = (await dbAll('workouts')).sort((a, b) => a.date < b.date ? -1 : 1);
