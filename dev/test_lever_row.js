@@ -34,7 +34,7 @@ assert.match(app, /function photosHTML\(e, withMap\)/);
 assert.match(app, /const mus = musclesHTML\(e\)/);
 assert.match(app, /img\/ex\/\$\{e\.img\}\/0\.webp/);
 assert.match(app, /img\/ex\/\$\{e\.img\}\/1\.webp/);
-assert.match(app, /const APP_VERSION = '53\.0'/);
+assert.match(app, /const APP_VERSION = '54\.0'/);
 assert.equal(restOf('lever_row_one'), 120);
 const item = defaultProgram().days.D.items.find(x => x.ex === 'lever_row_one');
 assert.deepEqual([item.sets, item.lo, item.hi, item.rest], [3, 8, 12, 120]);
