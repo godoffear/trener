@@ -12,7 +12,7 @@ const lastSession = ex => { const h = exHistory(ex).filter(x => sameMode(x, ex))
 
 function setText(e, s) {
   const r = s.rir != null && e.type !== 'time' ? ` · з${s.rir}` : '';
-  if (e.type === 'time') return `${s.sec} с`;
+  if (e.type === 'time') return s.sides ? `${s.sec} с/сторона (${s.sides[0]} + ${s.sides[1]} с)` : `${s.sec} с`;
   if (e.type === 'bw') return `${s.reps} раз${r}`;
   if (e.type === 'assist') return `помощь ${fmt(s.kg)} × ${s.reps}${r}`;
   const m = setMode(s, e.id), pre = m === 'each' && e.equip !== 'dumbbell' ? 'по ' : m === 'total' && e.equip === 'dumbbell' ? 'обе ' : '';
@@ -110,7 +110,8 @@ function vWorkout() {
   const lastHint = !e.base && (e.type === 'w' || e.type === 'bw') && !it.extra && need > 0 && done === need - 1 ? ' · почти до отказа' : '';
   h += `<div class="entry"><div class="muted small">${it.extra ? `Дополнительный подход ${done + 1}` : `Подход ${done + 1} из ${need}${done >= need ? ' · сверх плана' : ''}${lastHint}`}</div>`;
   if (e.type === 'time') {
-    h += stepper('sec', 'Цель, секунд', entry.sec, 'numeric');
+    if (it.ex === 'side_plank') h += `<div class="muted small">${it.pendingSide != null ? `Первая сторона — ${it.pendingSide} с ✓ · теперь вторая сторона` : 'Первая сторона · затем вторая. Подход запишется после обеих.'}</div>`;
+    h += stepper('sec', it.ex === 'side_plank' ? 'Цель на сторону, секунд' : 'Цель, секунд', entry.sec, 'numeric');
     h += hold ? `<div class="hold"><b class="num" id="hold-t">${Math.ceil((hold.start + hold.target * 1000 - Date.now()) / 1000)}</b><span>из ${hold.target} с</span>
         <button class="btn main" data-a="wo-hold-stop">Стоп — записать</button></div>`
       : `<button class="btn main hold-go" data-a="wo-hold">▶ Старт ${entry.sec || it.plan.lo} с</button>`;
@@ -120,7 +121,7 @@ function vWorkout() {
   }
   if (e.equip === 'barbell' && md === 'total' && entry.kg) h += `<p class="note" style="margin:-6px 0 10px">${plates(entry.kg)}</p>`;
   const voice = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.SpeechRecognition;
-  h += `<button class="btn ${e.type === 'time' ? '' : 'main'}" data-a="wo-log">Записать подход${e.type === 'time' ? ' вручную' : ''}</button>
+  h += `<button class="btn ${e.type === 'time' ? '' : 'main'}" data-a="wo-log">${it.ex === 'side_plank' ? (it.pendingSide != null ? 'Записать вторую сторону вручную' : 'Записать первую сторону вручную') : `Записать подход${e.type === 'time' ? ' вручную' : ''}`}</button>
     <div class="entry-links">${prev ? '<button data-a="wo-like">Как в прошлый раз</button>' : ''}${voice ? '<button data-a="wo-voice" id="voice-btn">Голосом</button>' : ''}</div>`;
   h += `</div>`;
 
@@ -225,7 +226,7 @@ function tick() {
   }
   if (hold) {
     const left = hold.start + hold.target * 1000 - now, el = $('#hold-t');
-    if (left <= 0) { const t = hold.target; hold = null; alarm('Время! Записал ' + t + ' с'); entry.sec = t; logSet(true); return; }
+    if (left <= 0) { const t = hold.target; hold = null; alarm(w.items[w.cur].ex === 'side_plank' && w.items[w.cur].pendingSide == null ? 'Время! Перейди на другую сторону' : 'Время! Записал ' + t + ' с'); entry.sec = t; logSet(true); return; }
     if (el) el.textContent = Math.ceil(left / 1000);
     const sec = Math.ceil(left / 1000); if (sec <= 3 && sec !== lastPip) { lastPip = sec; pip(); }
   }
@@ -279,7 +280,17 @@ function logSet(fromHold) {
   const w = D.active, it = curItem(), e = EX[it.ex];
   if (!fromHold) readEntry();
   const s = { t: Date.now() };
-  if (e.type === 'time') { if (!entry.sec) return toast('Впиши секунды'); s.sec = Math.round(entry.sec); }
+  if (e.type === 'time') {
+    if (!(entry.sec > 0)) return toast('Впиши секунды');
+    s.sec = Math.round(entry.sec);
+    if (it.ex === 'side_plank') {
+      if (it.pendingSide == null) {
+        it.pendingSide = s.sec; touch(); saveActive(); render(); toast('Первая сторона готова — теперь вторая'); return;
+      }
+      s.sides = [it.pendingSide, s.sec]; s.sec = Math.min(...s.sides);
+      delete it.pendingSide;
+    }
+  }
   else {
     if (!entry.reps) return toast('Впиши повторы');
     s.reps = Math.round(entry.reps);
@@ -491,7 +502,9 @@ document.addEventListener('click', async ev => {
     }
     case 'wo-hold-stop': {
       if (!hold) return; const done = Math.max(1, Math.round((Date.now() - hold.start) / 1000));
-      hold = null; entry.sec = done; logSet(true); toast(`Записал ${done} с`); break;
+      hold = null; entry.sec = done; logSet(true);
+      if (curItem().ex !== 'side_plank' || curItem().pendingSide == null) toast(`Записал ${done} с`);
+      break;
     }
     case 'wo-wmode': {
       readEntry(); const it = curItem(); D.settings.wmode = Object.assign({}, D.settings.wmode, { [it.ex]: ds.v }); await saveKV('settings');
@@ -512,7 +525,7 @@ document.addEventListener('click', async ev => {
       const it = curItem(), s = it.sets[+ds.i], g = id => { const x = $(id); return x ? num(x.value) : null; };
       const kg = g('#s-kg');
       if (EX[it.ex].equip === 'barbell' && kg != null && kg !== s.kg && kg % 2 !== 0) return toast('Блины на двух сторонах: впиши чётный общий вес');
-      if ($('#s-sec')) s.sec = g('#s-sec'); else { if ($('#s-kg')) s.kg = g('#s-kg'); s.reps = g('#s-reps'); }
+      if ($('#s-sec')) { s.sec = g('#s-sec'); if (s.sides) s.sides = [s.sec, s.sec]; } else { if ($('#s-kg')) s.kg = g('#s-kg'); s.reps = g('#s-reps'); }
       saveActive(); entry = null; closeSheet(); render(); break;
     }
     case 'wo-set-del': curItem().sets.splice(+ds.i, 1); saveActive(); entry = null; closeSheet(); render(); break;
@@ -533,7 +546,7 @@ document.addEventListener('click', async ev => {
       const it = curItem();
       if (it.sets.length && !confirm('Записанные подходы этого упражнения сбросятся. Заменить?')) return;
       const was = it.orig || it.ex;
-      it.orig = it.orig || it.ex; it.ex = ds.ex; it.sets = []; it.warm = false; delete it.plan.step;
+      it.orig = it.orig || it.ex; it.ex = ds.ex; it.sets = []; delete it.pendingSide; it.warm = false; delete it.plan.step;
       if (EX[ds.ex].type === 'time' && EX[it.orig].type !== 'time') { it.plan.lo = 30; it.plan.hi = 45; }
       if (EX[ds.ex].type !== 'time' && EX[it.orig].type === 'time') { it.plan.lo = 10; it.plan.hi = 15; }
       entry = null; saveActive(); render();
