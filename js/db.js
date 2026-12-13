@@ -169,6 +169,25 @@ async function dbLoad() {
       }
     }
   }
+  // v24 → v25: только авторские Пт/Сб. Историю и уже начатую тренировку не трогать.
+  if (D.program.v < 25) {
+    const Fri = D.program.days.D, Sat = D.program.days.E;
+    if (Fri && Fri.name === 'Верх: грудь, спина, дельты') for (const x of Fri.items) {
+      if (x.ex === 'cable_lat_raise' || x.ex === 'lat_raise') {
+        x.sets = 2; x.lo = 12; x.hi = x.ex === 'cable_lat_raise' ? 20 : 15;
+        x.rest = 120; x.firstKg = x.ex === 'cable_lat_raise' ? 7 : 5;
+        delete x.ss;
+      }
+    }
+    if (Sat && Sat.name === 'Ноги' && Sat.items.some(x => x.ex === 'machine_squat')) {
+      Sat.items = Sat.items.filter(x => !['hyper', 'smith_rdl', 'rdl', 'leg_press', 'leg_curl', 'leg_ext'].includes(x.ex));
+      const squat = Sat.items.find(x => x.ex === 'machine_squat');
+      squat.sets = 2; squat.lo = 8; squat.hi = 12; squat.noUp = true;
+      const i = Sat.items.indexOf(squat);
+      Sat.items.splice(i + 1, 0, { ex: 'rdl', sets: 2, lo: 8, hi: 12, rest: restOf('rdl'), noUp: true });
+      for (const x of Sat.items) if (x.ex === 'calf') { x.sets = 3; x.lo = 12; x.hi = 15; x.noUp = true; }
+    }
+  }
   if (D.program.v !== PROGRAM_V) { D.program.v = PROGRAM_V; await dbPut('kv', { id: 'program', val: D.program }); }
   D.active = get('active') || null;
   D.insights = get('insights') || { weekly: [], plateaus: [] };

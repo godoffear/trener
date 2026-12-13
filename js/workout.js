@@ -40,7 +40,7 @@ function sheetCheck(dayId) {
 function startWorkout(dayId, light) {
   const dl = weekMode(new Date());
   const items = dayItems(dayId, dl).map(x => ({
-    ex: x.ex, plan: { sets: light ? Math.max(1, x.sets - 1) : x.sets, lo: x.lo, hi: x.hi, rest: x.rest, step: x.step, dl: dl || undefined },
+    ex: x.ex, plan: { sets: light ? Math.max(1, x.sets - 1) : x.sets, lo: x.lo, hi: x.hi, rest: x.rest, step: x.step, dl: dl || undefined, firstKg: x.firstKg, noUp: x.noUp },
     sets: [], warm: false, note: '', disc: [], ss: !!x.ss,
   }));
   D.active = { id: uid(), date: dk(new Date()), day: dayId, start: Date.now(), check: checkSt ? { sleep: checkSt.sleep, energy: checkSt.energy, sore: checkSt.sore } : null,

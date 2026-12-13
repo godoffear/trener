@@ -11,7 +11,7 @@ const load = (file, expose) => {
 const EX = load('exercises.js', 'EX');
 const { musclesHTML } = load('muscles.js', '({musclesHTML})');
 const { defaultProgram, restOf, PROGRAM_V } = load('program.js', '({defaultProgram, restOf, PROGRAM_V})');
-assert.equal(PROGRAM_V, 24);
+assert.equal(PROGRAM_V, 25);
 assert.equal(EX.lever_row_one.defWm, 'each');
 assert.equal(EX.lever_row_one.equip, 'machine');
 assert.equal(EX.lever_row_one.step, 5);
@@ -43,7 +43,7 @@ const saved = { program: { ...defaultProgram(), v: 23 }, workouts: [{ id: 'unrel
 saved.program.days.D.items.find(x => x.ex === 'lever_row_one').ex = 'db_row';
 const originalWorkouts = JSON.stringify(saved.workouts);
 const originalActive = JSON.stringify(saved.active);
-const originalOtherDays = JSON.stringify(Object.fromEntries(Object.entries(saved.program.days).filter(([id]) => id !== 'D')));
+const originalOtherDays = JSON.stringify(Object.fromEntries(Object.entries(saved.program.days).filter(([id]) => !['D', 'E'].includes(id))));
 assert.equal(saved.program.v, 23);
 assert.equal(saved.program.days.D.items.find(x => x.ex === 'db_row').rest, 120);
 const rows = { kv: [{ id: 'settings', val: { fix22: 1, fix32: 1, fix49: 1 } }, { id: 'program', val: saved.program }], workouts: saved.workouts, walks: saved.walks || [], body: saved.body || [] };
@@ -56,11 +56,11 @@ load('db.js', 'dbLoad');
 (async () => {
   await vm.runInContext('dbLoad()', context);
   const program = rows.kv.find(x => x.id === 'program').val;
-  assert.equal(program.v, 24);
+  assert.equal(program.v, 25);
   assert.equal(program.days.D.items.some(x => x.ex === 'db_row'), false);
   const migrated = program.days.D.items.find(x => x.ex === 'lever_row_one');
   assert.deepEqual([migrated.sets, migrated.lo, migrated.hi, migrated.rest], [3, 8, 12, 120]);
-  assert.equal(JSON.stringify(Object.fromEntries(Object.entries(program.days).filter(([id]) => id !== 'D'))), originalOtherDays);
+  assert.equal(JSON.stringify(Object.fromEntries(Object.entries(program.days).filter(([id]) => !['D', 'E'].includes(id)))), originalOtherDays);
   assert.equal(JSON.stringify(rows.workouts), originalWorkouts);
   assert.equal(JSON.stringify(saved.active), originalActive);
   await vm.runInContext('dbLoad()', context);

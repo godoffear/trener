@@ -58,17 +58,23 @@ function progOf(ex, item, light) {
     const kg = deloadKg(base, step, stack, cb ? COMEBACK_KG : DELOAD_KG);
     return { kind: 'dl', kg: e.equip === 'barbell' ? evenBarbell(kg) : kg, from: base, goal: item.hi, cb };
   }
+  // Новый пятничный вес — только до первой завершённой тренировки с этим планом.
+  // Старые 9/7,5 кг не должны перезаполнить 7/5 кг; затем снова работает журнал.
+  if (item.firstKg != null && !light && !item.dl && !exHistory(ex).some(h => h.it.plan?.firstKg === item.firstKg))
+    return { kind: 'initial', kg: item.firstKg };
+  if (item.noUp && r.kind === 'up') return { kind: 'same', kg: r.from, goal: item.hi, held: 'plan' };
   return r;
 }
 // Короткая подпись веса и подсказка для экрана тренировки
 function progText(r, e) {
   const unit = e.type === 'assist' ? 'помощь ' : '', kg = v => unit + fmt(v) + ' кг';
+  if (r.kind === 'initial') return { w: kg(r.kg), hint: 'Стартовый ориентир: оцени чистоту повторов и оставь 2–3 в запасе' };
   if (r.kind === 'up') return { w: '↑ ' + kg(r.kg), hint: `${e.type === 'assist' ? 'Пора снизить помощь' : 'Пора прибавить'}: в прошлый раз ${fmt(r.from)} кг × ${r.reps}+ во всех подходах` };
   if (r.kind === 'dl') return { w: kg(r.kg), hint: r.cb
     ? (r.same ? 'После перерыва: помощь та же, подходов меньше' : `После перерыва: ${fmt(r.kg)} кг (−10 % от рабочих ${fmt(r.from)} кг), без отказа`)
     : (r.same ? 'Разгрузка: помощь та же, подходов меньше, без отказа' : `Разгрузка: ${fmt(r.kg)} кг (−15 % от рабочих ${fmt(r.from)} кг), без отказа — оставь 2–3 повтора в запасе`) };
   if (r.kind === 'down') return { w: kg(r.kg), hint: `Повторов не хватило при ${fmt(r.from)} кг — ${e.type === 'assist' ? 'добавь помощи' : 'сбавь вес'}` };
-  if (r.kind === 'same') return { w: kg(r.kg), hint: (r.held === 'disc' ? 'Без прибавки: был дискомфорт. ' : r.held === 'light' ? 'Без прибавки: облегчённый день. ' : r.held === 'hard' ? 'Без прибавки: подходы были тяжёлыми. ' : '') + `Цель: ${r.goal} повт. в каждом подходе` };
+  if (r.kind === 'same') return { w: kg(r.kg), hint: (r.held === 'disc' ? 'Без прибавки: был дискомфорт. ' : r.held === 'light' ? 'Без прибавки: облегчённый день. ' : r.held === 'hard' ? 'Без прибавки: подходы были тяжёлыми. ' : r.held === 'plan' ? 'Без плановой прибавки веса на ноги. ' : '') + `Цель: ${r.goal} повт. в каждом подходе` };
   return { w: '', hint: '' };
 }
 // Помощь в гравитроне на прошлой тренировке — по самому тяжёлому подходу (все подходы должны быть с этой помощью или меньше)

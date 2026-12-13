@@ -1,0 +1,42 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const input = process.argv[2];
+if (!input) { console.log('SKIP real backup: pass path/to/latest.json'); process.exit(0); }
+const backup = JSON.parse(fs.readFileSync(input, 'utf8'));
+const root = path.join(__dirname, '..', 'js');
+async function migrate(source) {
+  const ctx = vm.createContext({ document: { addEventListener() {} }, queueMicrotask });
+  for (const [file, name] of [['exercises.js', 'EX'], ['program.js', 'PROGRAM_V'], ['db.js', 'dbLoad']])
+    vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8') + `\n;globalThis.__test = ${name}`, ctx);
+  const rows = { kv: ['settings', 'program', 'active', 'insights'].map(id => ({ id, val: structuredClone(source[id]) })),
+    workouts: structuredClone(source.workouts), walks: structuredClone(source.walks), body: structuredClone(source.body), hlog: structuredClone(source.hlog || []) };
+  const request = result => { const r = {result}; queueMicrotask(() => r.onsuccess()); return r; };
+  ctx.indexedDB = { open: () => request({ transaction: store => ({ objectStore: () => ({
+    getAll: () => request(rows[store]),
+    put: val => { const i = rows[store].findIndex(x => x.id === val.id); if (i < 0) rows[store].push(val); else rows[store][i] = val; return request(val); },
+  }) }) }) };
+  await vm.runInContext('dbLoad()', ctx);
+  return { ctx, rows, program: rows.kv.find(x => x.id === 'program').val };
+}
+(async () => {
+  // Control run applies all earlier fixes to the same backup, but skips only v25.
+  const control = await migrate({ ...backup, program: { ...backup.program, v: 25 } });
+  const result = await migrate(backup);
+  const p = result.program;
+  assert.equal(p.v, 25);
+  assert.deepEqual(Array.from(p.days.E.items, x => [x.ex, x.sets]), [['machine_squat', 2], ['rdl', 2], ['calf', 3]]);
+  assert.deepEqual(Array.from(p.days.D.items, x => x.ex), Array.from(backup.program.days.D.items, x => x.ex));
+  assert.deepEqual(Array.from(p.days.D.items.filter(x => ['cable_lat_raise', 'lat_raise'].includes(x.ex)), x => [x.ex, x.sets, x.rest, x.ss, x.firstKg]),
+    [['cable_lat_raise', 2, 120, undefined, 7], ['lat_raise', 2, 120, undefined, 5]]);
+  assert.equal(p.days.D.items.at(-1).ss, true, 'unrelated last superset remains');
+  for (const d of ['A', 'B', 'C']) assert.equal(JSON.stringify(p.days[d]), JSON.stringify(control.program.days[d]));
+  assert.equal(JSON.stringify(p.week), JSON.stringify(control.program.week));
+  for (const store of ['workouts', 'walks', 'body', 'hlog']) assert.equal(JSON.stringify(result.rows[store]), JSON.stringify(control.rows[store]), `v25 should not change ${store}`);
+  assert.equal(JSON.stringify(result.rows.kv.find(x => x.id === 'active').val), JSON.stringify(control.rows.kv.find(x => x.id === 'active').val));
+  const snapshot = JSON.stringify(p);
+  await vm.runInContext('dbLoad()', result.ctx);
+  assert.equal(JSON.stringify(result.rows.kv.find(x => x.id === 'program').val), snapshot, 'idempotent');
+  console.log('real backup migration: complete days D/E, old fixes unchanged, history/active preserved, idempotent OK');
+})().catch(err => { console.error(err); process.exitCode = 1; });
