@@ -27,7 +27,11 @@ async function migrate(source) {
   const p = result.program;
   assert.equal(p.v, 25);
   assert.deepEqual(Array.from(p.days.E.items, x => [x.ex, x.sets]), [['machine_squat', 2], ['rdl', 2], ['calf', 3]]);
-  assert.deepEqual(Array.from(p.days.D.items, x => x.ex), Array.from(backup.program.days.D.items, x => x.ex));
+  assert.deepEqual(Array.from(p.days.D.items, x => x.ex), [
+    'chest_press', 'incl_press_m', 'gravitron', 'lever_row_one', 'incl_fly',
+    'cable_lat_raise', 'lat_raise', 'rear_fly', 'chair_lr', 'db_side_bend',
+  ]);
+  assert.deepEqual(Array.from(p.days.D.items, x => !!x.ss), [false, false, false, false, false, false, false, false, false, true]);
   assert.deepEqual(Array.from(p.days.D.items.filter(x => ['cable_lat_raise', 'lat_raise'].includes(x.ex)), x => [x.ex, x.sets, x.rest, x.ss, x.firstKg]),
     [['cable_lat_raise', 2, 120, undefined, 7], ['lat_raise', 2, 120, undefined, 5]]);
   assert.equal(p.days.D.items.at(-1).ss, true, 'unrelated last superset remains');
