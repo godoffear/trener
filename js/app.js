@@ -89,11 +89,14 @@ function negReady() {
   return a != null && bw && a < bw * 0.3;
 }
 // Упражнения дня с учётом этапа пути к подтягиванию.
-function dayItems(dayId, mode) {
+function dayItems(dayId, mode, date = new Date()) {
   const day = D.program.days[dayId]; if (!day) return [];
   const neg = negReady();
   const list = day.items.filter(x => x.pull !== 'neg' || neg);
-  return mode ? list.map(x => ({ ...x, sets: deloadSets(x.sets, mode), dl: mode })) : list;
+  const items = mode ? list.map(x => ({ ...x, sets: deloadSets(x.sets, mode), dl: mode })) : list;
+  // Только 15 декабря: короткие паузы на перенесённой тренировке A, без изменения шаблона.
+  return dayId === 'A' && dk(date) === '2026-12-15'
+    ? items.map(x => x.rest === 120 ? { ...x, rest: 90 } : x) : items;
 }
 
 // Режим недели: 'dl' — разгрузка (авто каждые 6 недель, можно пропустить или включить), 'cb' — после перерыва, null — обычная
@@ -195,7 +198,7 @@ function vToday() {
   const done = doneOn(key);
   if (done) return h + vDone(done);
   if (isTrain(p)) {
-    const day = D.program.days[p], mode = weekMode(sel), items = dayItems(p, mode);
+    const day = D.program.days[p], mode = weekMode(sel), items = dayItems(p, mode, sel);
     h += `<div class="card"><div class="card-h"><h2>${esc(day.name)}</h2>${past ? '<span class="tag warn">пропущено</span>' : `<span class="tag dur">≈ ${dayMinutes({ items })} мин</span>`}</div>`;
     if (sel.getDay() === 1 && !past) h += isToday && weighedOn(key)
       ? `<p class="weigh-line done">${I.check} Взвесился — ${fmt(D.settings.weight)} кг</p>`

@@ -38,12 +38,12 @@ function sheetCheck(dayId) {
 }
 
 function startWorkout(dayId, light) {
-  const dl = weekMode(new Date());
-  const items = dayItems(dayId, dl).map(x => ({
+  const now = new Date(), dl = weekMode(now);
+  const items = dayItems(dayId, dl, now).map(x => ({
     ex: x.ex, plan: { sets: light ? Math.max(1, x.sets - 1) : x.sets, lo: x.lo, hi: x.hi, rest: x.rest, step: x.step, dl: dl || undefined, firstKg: x.firstKg, noUp: x.noUp },
     sets: [], warm: false, note: '', disc: [], ss: !!x.ss,
   }));
-  D.active = { id: uid(), date: dk(new Date()), day: dayId, start: Date.now(), check: checkSt ? { sleep: checkSt.sleep, energy: checkSt.energy, sore: checkSt.sore } : null,
+  D.active = { id: uid(), date: dk(now), day: dayId, start: Date.now(), check: checkSt ? { sleep: checkSt.sleep, energy: checkSt.energy, sore: checkSt.sore } : null,
     light: !!light, deload: dl || undefined, cur: 0, items, restUntil: 0 };
   checkSt = null; entry = null;
   saveActive(); closeSheet(); tab = 'workout'; render(); scrollTo(0, 0);
