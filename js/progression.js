@@ -22,7 +22,7 @@
     return { kg, failed: !ok.length, atKg: withKg.filter(s => s.kg === kg) };
   }
 
-  function suggest({ assist = false, sessions = [], lo, hi, step = 2.5, planSets = 3, light = false, stack = null }) {
+  function suggest({ assist = false, sessions = [], lo, hi, step = 2.5, planSets = 3, light = false, stack = null, maxJumpRatio = Infinity }) {
     if (!sessions.length) return { kind: 'start' };
     const last = sessions[sessions.length - 1], a = analyse(last.sets, lo, assist);
     if (!a) return { kind: 'start' };
@@ -46,6 +46,7 @@
     const topReached = a.atKg.length >= need && minReps >= topReps;
     if (topReached) {
       if (st && !nextUp) return { kind: 'same', kg: a.kg, goal: hi };   // выше плиты нет
+      if (jump > maxJumpRatio) return { kind: 'same', kg: a.kg, goal: hi, held: 'jump' };
       const kg = assist ? Math.max(0, clean(a.kg - step)) : st ? nextUp : clean(a.kg + step);
       const held = (last.disc && last.disc.length) ? 'disc' : (last.light || light) ? 'light' : last.hard ? 'hard' : null;
       if (held) return { kind: 'same', kg: a.kg, goal: hi, held };

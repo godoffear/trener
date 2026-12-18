@@ -11,7 +11,7 @@ const load = (file, expose) => {
 const EX = load('exercises.js', 'EX');
 const { musclesHTML } = load('muscles.js', '({musclesHTML})');
 const { defaultProgram, restOf, PROGRAM_V } = load('program.js', '({defaultProgram, restOf, PROGRAM_V})');
-assert.equal(PROGRAM_V, 25);
+assert.equal(PROGRAM_V, 26);
 assert.equal(EX.lever_row_one.defWm, 'each');
 assert.equal(EX.lever_row_one.equip, 'machine');
 assert.equal(EX.lever_row_one.step, 5);
@@ -34,7 +34,7 @@ assert.match(app, /function photosHTML\(e, withMap\)/);
 assert.match(app, /const mus = musclesHTML\(e\)/);
 assert.match(app, /img\/ex\/\$\{e\.img\}\/0\.webp/);
 assert.match(app, /img\/ex\/\$\{e\.img\}\/1\.webp/);
-assert.match(app, /const APP_VERSION = '56\.0'/);
+assert.match(app, /const APP_VERSION = '57\.0'/);
 assert.equal(restOf('lever_row_one'), 120);
 const item = defaultProgram().days.D.items.find(x => x.ex === 'lever_row_one');
 assert.deepEqual([item.sets, item.lo, item.hi, item.rest], [3, 8, 12, 120]);
@@ -56,7 +56,7 @@ load('db.js', 'dbLoad');
 (async () => {
   await vm.runInContext('dbLoad()', context);
   const program = rows.kv.find(x => x.id === 'program').val;
-  assert.equal(program.v, 25);
+  assert.equal(program.v, 26);
   assert.equal(program.days.D.items.some(x => x.ex === 'db_row'), false);
   const migrated = program.days.D.items.find(x => x.ex === 'lever_row_one');
   assert.deepEqual([migrated.sets, migrated.lo, migrated.hi, migrated.rest], [3, 8, 12, 120]);

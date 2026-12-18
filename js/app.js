@@ -1,6 +1,6 @@
 // Тренер — экраны и навигация. Ванильный JS без зависимостей.
 // Отрисовка: функции v*() возвращают HTML-строку, клики ловит один обработчик по data-a.
-const APP_VERSION = '56.0';
+const APP_VERSION = '57.0';
 const UPDATE_REPO = 'godoffear/trener';
 
 // ───── Даты ─────
@@ -41,14 +41,16 @@ function exHistory(ex) {
   for (const w of D.workouts) if (w.done) for (const it of w.items) if (it.ex === ex && !it.extra && it.sets && it.sets.some(s => !s.warm)) out.push({ date: w.date, it, light: w.light, deload: !!w.deload });
   return out;
 }
+// Новый зал с 18.12: старые записи доступны в журнале, но не калибруют новый кроссовер.
+const workingHistory = ex => exHistory(ex).filter(h => EX[ex].stack !== 'cross' || h.date >= '2026-12-18');
 // Список доступных весов для упражнения (гантели — только когда вес считается на одну гантель)
 const stackOf = ex => { const e = EX[ex]; return e.stack && !(e.equip === 'dumbbell' && modeOf(ex) !== 'each') ? STACKS[e.stack] : null; };
 // Подсказка по весу на сегодня — js/progression.js (двойная прогрессия по повторам)
 function progOf(ex, item, light) {
   const e = EX[ex]; if (e.type !== 'w' && e.type !== 'assist') return { kind: 'none' };
-  const sessions = exHistory(ex).filter(h => sameMode(h, ex) && !h.deload).map(h => { const ws = workSets(h.it), rated = ws.filter(x => x.feel); return { sets: ws, disc: h.it.disc || [], light: !!h.light, hard: rated.length >= 2 && rated.filter(x => x.feel === 3).length * 2 >= rated.length, easy: rated.length >= 2 && rated.every(x => x.feel === 1) }; });
+  const sessions = workingHistory(ex).filter(h => sameMode(h, ex) && !h.deload).map(h => { const ws = workSets(h.it), rated = ws.filter(x => x.feel); return { sets: ws, disc: h.it.disc || [], light: !!h.light, hard: rated.length >= 2 && rated.filter(x => x.feel === 3).length * 2 >= rated.length, easy: rated.length >= 2 && rated.every(x => x.feel === 1) }; });
   const step = e.equip === 'barbell' && modeOf(ex) === 'total' ? 2 : item.step != null ? item.step : e.step, stack = stackOf(ex);
-  const r = Progression.suggest({ assist: e.type === 'assist', sessions, lo: item.lo, hi: item.hi, step, planSets: item.sets, light: !!light, stack });
+  const r = Progression.suggest({ assist: e.type === 'assist', sessions, lo: item.lo, hi: item.hi, step, planSets: item.sets, light: !!light, stack, maxJumpRatio: e.stack === 'cross' ? 1.4 : Infinity });
   if (e.equip === 'barbell' && r.kg != null) r.kg = evenBarbell(r.kg);
   // Разгрузочная неделя: вес −15 % от рабочего (в гравитроне помощь та же), история разгрузок в прогрессию не идёт
   if (item.dl && r.kind !== 'start' && r.kind !== 'none' && r.kg != null) {
@@ -58,8 +60,8 @@ function progOf(ex, item, light) {
     const kg = deloadKg(base, step, stack, cb ? COMEBACK_KG : DELOAD_KG);
     return { kind: 'dl', kg: e.equip === 'barbell' ? evenBarbell(kg) : kg, from: base, goal: item.hi, cb };
   }
-  // Новый пятничный вес — только до первой завершённой тренировки с этим планом.
-  // Старые 9/7,5 кг не должны перезаполнить 7/5 кг; затем снова работает журнал.
+  // Пятничный ориентир на гантелях действует до первой тренировки по новому плану;
+  // старые 7,5 кг не должны автоматически заменить согласованные 5 кг.
   if (item.firstKg != null && !light && !item.dl && !exHistory(ex).some(h => h.it.plan?.firstKg === item.firstKg))
     return { kind: 'initial', kg: item.firstKg };
   if (item.noUp && r.kind === 'up') return { kind: 'same', kg: r.from, goal: item.hi, held: 'plan' };
@@ -74,7 +76,7 @@ function progText(r, e) {
     ? (r.same ? 'После перерыва: помощь та же, подходов меньше' : `После перерыва: ${fmt(r.kg)} кг (−10 % от рабочих ${fmt(r.from)} кг), без отказа`)
     : (r.same ? 'Разгрузка: помощь та же, подходов меньше, без отказа' : `Разгрузка: ${fmt(r.kg)} кг (−15 % от рабочих ${fmt(r.from)} кг), без отказа — оставь 2–3 повтора в запасе`) };
   if (r.kind === 'down') return { w: kg(r.kg), hint: `Повторов не хватило при ${fmt(r.from)} кг — ${e.type === 'assist' ? 'добавь помощи' : 'сбавь вес'}` };
-  if (r.kind === 'same') return { w: kg(r.kg), hint: (r.held === 'disc' ? 'Без прибавки: был дискомфорт. ' : r.held === 'light' ? 'Без прибавки: облегчённый день. ' : r.held === 'hard' ? 'Без прибавки: подходы были тяжёлыми. ' : r.held === 'plan' ? 'Без плановой прибавки веса на ноги. ' : '') + `Цель: ${r.goal} повт. в каждом подходе` };
+  if (r.kind === 'same') return { w: kg(r.kg), hint: r.held === 'jump' ? 'Следующая плита слишком тяжёлая для автоматической прибавки. Подбирай вручную, сохраняя технику.' : (r.held === 'disc' ? 'Без прибавки: был дискомфорт. ' : r.held === 'light' ? 'Без прибавки: облегчённый день. ' : r.held === 'hard' ? 'Без прибавки: подходы были тяжёлыми. ' : r.held === 'plan' ? 'Без плановой прибавки веса на ноги. ' : '') + `Цель: ${r.goal} повт. в каждом подходе` };
   return { w: '', hint: '' };
 }
 // Помощь в гравитроне на прошлой тренировке — по самому тяжёлому подходу (все подходы должны быть с этой помощью или меньше)

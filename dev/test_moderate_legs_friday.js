@@ -24,7 +24,7 @@ context.indexedDB = { open: () => request({ transaction: store => ({ objectStore
 }) }) }) };
 load('db.js', 'dbLoad');
 const checkPlan = p => {
-  assert.equal(p.v, 25);
+  assert.equal(p.v, 26);
   const E = p.days.E.items, D = p.days.D.items;
   assert.deepEqual(Array.from(E, x => [x.ex, x.sets, x.lo, x.hi]), [
     ['machine_squat', 2, 8, 12], ['rdl', 2, 8, 12], ['calf', 3, 12, 15],
@@ -32,13 +32,13 @@ const checkPlan = p => {
   assert.ok(E.every(x => x.noUp === true), 'leg days must not prompt automatic increases');
   assert.deepEqual(Array.from(D.filter(x => ['cable_lat_raise', 'lat_raise'].includes(x.ex)), x =>
     [x.ex, x.sets, x.lo, x.hi, x.rest, x.ss, x.firstKg]), [
-    ['cable_lat_raise', 2, 12, 20, 120, undefined, 7],
+    ['cable_lat_raise', 2, 12, 20, 120, undefined, undefined],
     ['lat_raise', 2, 12, 15, 120, undefined, 5],
   ]);
   assert.equal(JSON.stringify(Object.fromEntries(Object.entries(p.days).filter(([id]) => !['D', 'E'].includes(id)))), others);
 };
 (async () => {
-  assert.equal(PROGRAM_V, 25);
+  assert.equal(PROGRAM_V, 26);
   checkPlan(defaultProgram());
   await vm.runInContext('dbLoad()', context);
   checkPlan(rows.kv.find(x => x.id === 'program').val);

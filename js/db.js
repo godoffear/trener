@@ -188,6 +188,13 @@ async function dbLoad() {
       for (const x of Sat.items) if (x.ex === 'calf') { x.sets = 3; x.lo = 12; x.hi = 15; x.noUp = true; }
     }
   }
+  // v25 → v26: убрать только прежний пятничный ориентир 7 кг на старом кроссовере.
+  // Уже начатую тренировку и журнал не меняем; индивидуальный иной firstKg сохраняем.
+  if (D.program.v < 26) {
+    const Fri = D.program.days.D;
+    if (Fri && Fri.name === 'Верх: грудь, спина, дельты') for (const x of Fri.items)
+      if (x.ex === 'cable_lat_raise' && x.firstKg === 7) delete x.firstKg;
+  }
   if (D.program.v !== PROGRAM_V) { D.program.v = PROGRAM_V; await dbPut('kv', { id: 'program', val: D.program }); }
   D.active = get('active') || null;
   D.insights = get('insights') || { weekly: [], plateaus: [] };

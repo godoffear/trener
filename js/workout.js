@@ -8,7 +8,7 @@ const curItem = () => D.active.items[D.active.cur];
 const itemStep = it => EX[it.ex].equip === 'barbell' && modeOf(it.ex) === 'total' ? 2 : it.plan.step != null ? it.plan.step : EX[it.ex].step;
 const workSets = it => (it.sets || []).filter(s => !s.warm);
 const e1rm = (kg, reps) => kg * (1 + reps / 30);
-const lastSession = ex => { const h = exHistory(ex).filter(x => sameMode(x, ex)); return h.length ? h[h.length - 1] : null; };
+const lastSession = ex => { const h = workingHistory(ex).filter(x => sameMode(x, ex)); return h.length ? h[h.length - 1] : null; };
 
 function setText(e, s) {
   const r = s.rir != null && e.type !== 'time' ? ` · з${s.rir}` : '';
@@ -349,7 +349,7 @@ function findRecords(w) {
   const out = [];
   for (const it of w.items) {
     const e = EX[it.ex], sets = workSets(it); if (!sets.length) continue;
-    const prior = exHistory(it.ex).filter(h => sameMode(h, it.ex)).flatMap(h => workSets(h.it)); // текущая ещё не в истории
+    const prior = workingHistory(it.ex).filter(h => sameMode(h, it.ex)).flatMap(h => workSets(h.it)); // текущая ещё не в истории; старый кроссовер не сравниваем
     if (!prior.length) continue;
     let best, old, txt;
     if (e.type === 'w') { const f = s => e1rm(s.kg || 0, s.reps); best = sets.reduce((a, b) => f(b) > f(a) ? b : a); old = Math.max(...prior.map(f)); if (f(best) > old + 0.01) txt = setText(e, best); }
