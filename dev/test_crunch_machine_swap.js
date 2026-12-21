@@ -38,7 +38,11 @@ async function checkMigration(backup) {
   for (const id of ['B','D','E']) assert.equal(JSON.stringify(saved.days[id]),JSON.stringify(before.program.days[id]), `${id} unchanged`);
   assert.equal(JSON.stringify(saved.week),JSON.stringify(before.program.week));
   assert.equal(JSON.stringify(rows.kv.find(x=>x.id==='active').val),JSON.stringify(before.active), 'in-progress workout untouched');
-  assert.equal(JSON.stringify(rows.workouts),JSON.stringify(before.workouts), 'completed history untouched');
+  if(backup.workouts.some(w=>w.id==='mxwlctxlpxhi'&&w.date==='2026-12-21')) {
+    const originalOthers=before.workouts.filter(w=>w.id!=='mxwlctxlpxhi');
+    const migratedOthers=rows.workouts.filter(w=>w.id!=='mxwlctxlpxhi');
+    assert.equal(JSON.stringify(migratedOthers),JSON.stringify(originalOthers),'other completed history untouched');
+  } else assert.equal(JSON.stringify(rows.workouts),JSON.stringify(before.workouts), 'completed history untouched');
   assert.equal(JSON.stringify(rows.kv.find(x=>x.id==='hlog').val),JSON.stringify(before.hlog), 'health log untouched');
   assert.equal(JSON.stringify(rows.hlog),JSON.stringify(before.hlog||[]), 'exported health log untouched');
   const snapshot = JSON.stringify(saved);
@@ -66,5 +70,36 @@ async function checkMigration(backup) {
   assert.equal(vm.runInContext("progOf('crunch_m',{sets:3,lo:10,hi:15}).kind",ctx),'start');
   vm.runInContext("D.workouts.push({date:'2026-12-22',done:true,items:[{ex:'crunch_m',sets:[{kg:5,reps:12}]}]})",ctx);
   assert.equal(vm.runInContext("workingHistory('crunch_m').length",ctx),1,'future sessions may calibrate the machine');
+  if(original) {
+    const recorded=original.workouts.find(w=>w.id==='mxwlctxlpxhi' && w.date==='2026-12-21' && w.day==='A' && w.done);
+    assert.ok(recorded,'latest backup must contain the corrected workout; pass a current export');
+    const fix=vm.runInContext('fixPlateCrunchWorkout',ctx);
+    for(const bad of [
+      w=>{w.id='different'}, w=>{w.date='2026-12-20'}, w=>{w.day='C'},
+      w=>{w.done=false}, w=>{w.items.find(it=>it.ex==='cable_crunch').sets[0].kg=30},
+      w=>{w.items.find(it=>it.ex==='cable_crunch').sets[1].reps=12},
+      w=>{w.items.find(it=>it.ex==='cable_crunch').sets.push({...w.items.find(it=>it.ex==='cable_crunch').sets[0]})},
+    ]) {
+      const sample=structuredClone(recorded);bad(sample);const before=JSON.stringify(sample);
+      assert.equal(fix(sample),false,'mismatching record must not be changed');
+      assert.equal(JSON.stringify(sample),before,'mismatching record stays byte-equivalent');
+    }
+    assert.deepEqual(Array.from(recorded.items.find(it=>it.ex==='cable_crunch').sets,s=>[s.kg,s.reps,s.wm]),[[25,15,'total'],[25,13,'total'],[25,15,'total']]);
+      const corrected=structuredClone(original);
+      corrected.settings={...corrected.settings};
+      const rows=rowsFor(corrected);
+      await vm.runInContext('dbLoad()',ctx);
+      const fixed=rows.workouts.find(w=>w.id==='mxwlctxlpxhi');
+      const crunch=fixed.items.find(it=>it.ex==='crunch_m');
+      assert.ok(crunch && !fixed.items.some(it=>it.ex==='cable_crunch'),'actual workout relabeled');
+      assert.deepEqual(crunch.sets.map(s=>[s.kg,s.reps,s.wm]),[[25,15,'total'],[25,13,'total'],[25,15,'total']]);
+      assert.equal(vm.runInContext("workingHistory('crunch_m').at(-1)?.date",ctx),'2026-12-21','25 kg on plate machine calibrates new gym');
+      const snapshot=JSON.stringify(fixed);
+      await vm.runInContext('dbLoad()',ctx);
+      assert.equal(JSON.stringify(rows.workouts.find(w=>w.id==='mxwlctxlpxhi')),snapshot,'historical correction idempotent');
+      const correctedOther=structuredClone(corrected.workouts);
+      const index=correctedOther.findIndex(w=>w.id==='mxwlctxlpxhi');correctedOther[index]=fixed;
+    assert.equal(JSON.stringify(rows.workouts),JSON.stringify(correctedOther),'all other workouts untouched');
+  }
   console.log('future A/C crunch machine: order, superset, migration, active/history, calibration and idempotence OK');
 })().catch(err=>{console.error(err);process.exitCode=1});

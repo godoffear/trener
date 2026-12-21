@@ -67,6 +67,17 @@ function fixChestPressWorkout(w) {
   }
   return changed;
 }
+// 21.12 скручивания записаны под упражнением на блоке, но фактически были
+// выполнены на рычажном тренажёре с блинами: 25 кг на одном рычаге.
+function fixPlateCrunchWorkout(w) {
+  if (!w || w.id !== 'mxwlctxlpxhi' || w.date !== '2026-12-21' || w.day !== 'A' || !w.done) return false;
+  const it = w.items && w.items.find(x => x.ex === 'cable_crunch' && x.sets && x.sets.length === 3);
+  if (!it || it.sets.some((s, i) => s.kg !== 25 || s.reps !== [15, 13, 15][i] || s.wm !== 'total')) return false;
+  it.orig = 'cable_crunch';
+  it.ex = 'crunch_m';
+  it.note = [it.note, 'Уточнение: 25 кг блинов на рычаге тренажёра, не на блоке.'].filter(Boolean).join('\n');
+  return true;
+}
 
 async function dbLoad() {
   await dbOpen();
@@ -231,6 +242,14 @@ async function dbLoad() {
     if (fixChestPressWorkout(w)) {
       await dbPut('workouts', w);
       D.settings.fixChestPressDec11 = 1;
+      await dbPut('kv', { id: 'settings', val: D.settings });
+    }
+  }
+  if (!D.settings.fixPlateCrunchDec21) {
+    const w = (await dbAll('workouts')).find(x => x.id === 'mxwlctxlpxhi');
+    if (fixPlateCrunchWorkout(w)) {
+      await dbPut('workouts', w);
+      D.settings.fixPlateCrunchDec21 = 1;
       await dbPut('kv', { id: 'settings', val: D.settings });
     }
   }

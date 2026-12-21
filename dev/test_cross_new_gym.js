@@ -56,8 +56,11 @@ if (process.argv[2]) {
   ctx.backup = backup;
   vm.runInContext('D.workouts = backup.workouts; D.program = defaultProgram(); D.settings = backup.settings;', ctx);
   const fromReal = progOf('cable_lat_raise', friday, false);
-  assert.equal(fromReal.kg, 5, 'real Dec 18 backup must recommend the observed new-gym setting');
-  assert.equal(lastSession('cable_lat_raise').date, '2026-12-18');
+  const latest = backup.workouts.filter(w=>w.done && w.date>='2026-12-18' && w.items.some(it=>it.ex==='cable_lat_raise')).at(-1);
+  assert.ok(latest, 'new-gym calibration is recorded in backup');
+  const lastKg = latest.items.find(it=>it.ex==='cable_lat_raise').sets.filter(s=>!s.warm).at(-1).kg;
+  assert.equal(fromReal.kg, lastKg, 'real backup should recommend the last new-gym setting without mixing old records');
+  assert.equal(lastSession('cable_lat_raise').date, latest.date);
   assert.ok(backup.workouts.some(w => w.date === '2026-12-11' && w.items.some(it => it.ex === 'cable_lat_raise' && it.sets.some(s => s.kg === 9))), 'old 9 kg log remains available');
 }
 console.log('new crossover: 20 plates, history reset at gym switch, 5 kg calibration, no extra sets, large jumps held OK');
