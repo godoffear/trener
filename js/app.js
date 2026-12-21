@@ -41,8 +41,9 @@ function exHistory(ex) {
   for (const w of D.workouts) if (w.done) for (const it of w.items) if (it.ex === ex && !it.extra && it.sets && it.sets.some(s => !s.warm)) out.push({ date: w.date, it, light: w.light, deload: !!w.deload });
   return out;
 }
-// Новый зал с 18.12: старые записи доступны в журнале, но не калибруют новый кроссовер.
-const workingHistory = ex => exHistory(ex).filter(h => EX[ex].stack !== 'cross' || h.date >= '2026-12-18');
+// Новый зал с 18.12: старые записи доступны в журнале, но не калибруют
+// новый кроссовер или рычажный тренажёр для скручиваний; их шкалы не взаимозаменяемы.
+const workingHistory = ex => exHistory(ex).filter(h => (EX[ex].stack !== 'cross' && ex !== 'crunch_m') || h.date >= '2026-12-18');
 // Список доступных весов для упражнения (гантели — только когда вес считается на одну гантель)
 const stackOf = ex => { const e = EX[ex]; return e.stack && !(e.equip === 'dumbbell' && modeOf(ex) !== 'each') ? STACKS[e.stack] : null; };
 // Подсказка по весу на сегодня — js/progression.js (двойная прогрессия по повторам)

@@ -17,7 +17,7 @@ const { progOf, stackOf } = load('app.js', '({progOf, stackOf})');
 assert.deepEqual(Array.from(STACKS.cross), Array.from({length: 20}, (_, i) => (i + 1) * 5), 'all photographed plates must be available');
 for (const id of Object.keys(EX).filter(id => EX[id].stack === 'cross'))
   assert.deepEqual(Array.from(stackOf(id)), Array.from(STACKS.cross), `new stack for ${id}`);
-assert.equal(PROGRAM_V, 26);
+assert.equal(PROGRAM_V, 27);
 const friday = defaultProgram().days.D.items.find(x => x.ex === 'cable_lat_raise');
 assert.equal(friday.firstKg, undefined, 'old 7 kg Friday hint must not return');
 assert.equal(friday.sets, 2, 'machine switch must not add training volume');

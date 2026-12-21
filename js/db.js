@@ -195,6 +195,14 @@ async function dbLoad() {
     if (Fri && Fri.name === 'Верх: грудь, спина, дельты') for (const x of Fri.items)
       if (x.ex === 'cable_lat_raise' && x.firstKg === 7) delete x.firstKg;
   }
+  // v26 → v27: только будущие авторские Пн/Чт: блоковый пресс заменяем
+  // тренажёром с блинами. Текущую тренировку и историю не меняем.
+  if (D.program.v < 27) for (const [id, name] of [['A', 'Грудь, трицепс, пресс'], ['C', 'Плечи и руки']]) {
+    const day = D.program.days[id];
+    if (!day || day.name !== name) continue;
+    const i = day.items.findIndex((x, index) => x.ex === 'cable_crunch' && x.ss && day.items[index - 1]?.ex === 'pushdown');
+    if (i >= 0) { day.items[i].ex = 'crunch_m'; delete day.items[i].step; delete day.items[i].firstKg; }
+  }
   if (D.program.v !== PROGRAM_V) { D.program.v = PROGRAM_V; await dbPut('kv', { id: 'program', val: D.program }); }
   D.active = get('active') || null;
   D.insights = get('insights') || { weekly: [], plateaus: [] };

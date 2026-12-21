@@ -24,7 +24,7 @@ context.indexedDB = { open: () => request({ transaction: store => ({ objectStore
 }) }) }) };
 load('db.js', 'dbLoad');
 const checkPlan = p => {
-  assert.equal(p.v, 26);
+  assert.equal(p.v, 27);
   const E = p.days.E.items, D = p.days.D.items;
   assert.deepEqual(Array.from(E, x => [x.ex, x.sets, x.lo, x.hi]), [
     ['machine_squat', 2, 8, 12], ['rdl', 2, 8, 12], ['calf', 3, 12, 15],
@@ -38,7 +38,7 @@ const checkPlan = p => {
   assert.equal(JSON.stringify(Object.fromEntries(Object.entries(p.days).filter(([id]) => !['D', 'E'].includes(id)))), others);
 };
 (async () => {
-  assert.equal(PROGRAM_V, 26);
+  assert.equal(PROGRAM_V, 27);
   checkPlan(defaultProgram());
   await vm.runInContext('dbLoad()', context);
   checkPlan(rows.kv.find(x => x.id === 'program').val);

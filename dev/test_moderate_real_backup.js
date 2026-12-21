@@ -25,7 +25,7 @@ async function migrate(source) {
   const control = await migrate({ ...backup, program: { ...backup.program, v: 25 } });
   const result = await migrate(backup);
   const p = result.program;
-  assert.equal(p.v, 26);
+  assert.equal(p.v, 27);
   assert.deepEqual(Array.from(p.days.E.items, x => [x.ex, x.sets]), [['machine_squat', 2], ['rdl', 2], ['calf', 3]]);
   assert.deepEqual(Array.from(p.days.D.items, x => x.ex), [
     'chest_press', 'incl_press_m', 'gravitron', 'lever_row_one', 'incl_fly',

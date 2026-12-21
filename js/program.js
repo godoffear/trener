@@ -10,10 +10,10 @@ const it = (ex, sets, lo, hi, extra) => Object.assign({ ex, sets, lo, hi, rest: 
 // Турника нет: без виса и подъёма ног в висе; путь к подтягиванию — гравитрон Вт/Пт + «доп. подходы» в конце любой тренировки.
 // ss: true — суперсет: делается в паузах предыдущего упражнения, своего времени и своего отдыха не имеет.
 // pull: 'neg' — негативы в гравитроне (в программе v6 не стоят, код оставлен).
-const PROGRAM_V = 26;  // v26: новый стек кроссовера, без старого пятничного ориентира 7 кг.
+const PROGRAM_V = 27;  // v27: скручивания на блоке → тренажёр с блинами в авторских A/C.
 // v14 (34.0): отдых — 2 мин у тяжёлых базовых, 75 с у изоляции (диапазон 60–90), 60 с у пресса
 const REST_HEAVY = new Set(['bench', 'incl_db', 'sh_press', 'chest_press', 'incl_press_m', 'gravitron', 'row', 'lat_pd', 'db_row', 'lever_row_one', 'machine_squat', 'smith_rdl', 'rdl', 'leg_press']);
-const REST_ABS = new Set(['cable_crunch', 'chair_lr']);
+const REST_ABS = new Set(['cable_crunch', 'crunch_m', 'chair_lr']);
 const restOf = ex => REST_HEAVY.has(ex) ? 120 : REST_ABS.has(ex) ? 60 : 75;
 function defaultProgram() {
   const P = {
@@ -21,7 +21,7 @@ function defaultProgram() {
     days: {
       A: { name: 'Грудь, трицепс, пресс', items: [
         it('bench', 4, 6, 10), it('calf', 3, 12, 15, { ss: true }), it('incl_db', 3, 8, 12), it('low_crossover', 3, 12, 15),
-        it('cable_lat_raise', 3, 12, 20), it('rope_ovh', 3, 10, 15), it('pushdown', 3, 10, 15), it('cable_crunch', 3, 10, 15, { ss: true }), it('chair_lr_diag', 3, 10, 15),
+        it('cable_lat_raise', 3, 12, 20), it('rope_ovh', 3, 10, 15), it('pushdown', 3, 10, 15), it('crunch_m', 3, 10, 15, { ss: true }), it('chair_lr_diag', 3, 10, 15),
       ] },
       B: { name: 'Спина, бицепс, трапеции', items: [
         it('gravitron', 4, 6, 10), it('row', 3, 8, 12), it('lat_pd', 3, 10, 12), it('pullover', 3, 12, 15),
@@ -29,7 +29,7 @@ function defaultProgram() {
       ] },
       C: { name: 'Плечи и руки', items: [
         it('sh_press', 3, 8, 12), it('cable_lat_raise', 3, 12, 20), it('face_pull', 3, 12, 15),
-        it('incl_curl', 3, 10, 15), it('rope_ovh', 2, 10, 15), it('pushdown', 3, 10, 15), it('cable_crunch', 3, 10, 15, { ss: true }), it('side_plank', 3, 30, 40),
+        it('incl_curl', 3, 10, 15), it('rope_ovh', 2, 10, 15), it('pushdown', 3, 10, 15), it('crunch_m', 3, 10, 15, { ss: true }), it('side_plank', 3, 30, 40),
       ] },
       D: { name: 'Верх: грудь, спина, дельты', items: [
         it('chest_press', 3, 8, 12), it('incl_press_m', 3, 8, 12), it('gravitron', 3, 6, 10), it('lever_row_one', 3, 8, 12), it('incl_fly', 3, 12, 15),
