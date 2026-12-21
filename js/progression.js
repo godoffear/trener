@@ -31,7 +31,7 @@
     // Стопка с неровными плитами (кроссовер): вес берём только из списка; если следующая плита далеко (>20 %), сначала +2 повтора сверх верха (+4, если плита дальше чем на 40 %)
     const st = stack && stack.length && !assist ? stack : null;
     const nextUp = st ? st.find(x => x > a.kg + 0.001) : null;
-    const jump = st && nextUp ? nextUp / a.kg : 1, bigJump = jump > 1.2;
+    const jump = st && nextUp ? nextUp / a.kg : !st && Number.isFinite(maxJumpRatio) && a.kg > 0 ? (a.kg + step) / a.kg : 1, bigJump = jump > 1.2;
     const topReps = hi + (jump > 1.4 ? 4 : bigJump ? 2 : 0);
     const need = Math.min(2, planSets);
 

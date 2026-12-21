@@ -5,7 +5,10 @@ let entry = null, restTimer = 0, wakeLock = null, checkSt = null;
 const saveActive = () => saveKV('active');
 let noteT = 0;
 const curItem = () => D.active.items[D.active.cur];
-const itemStep = it => EX[it.ex].equip === 'barbell' && modeOf(it.ex) === 'total' ? 2 : it.plan.step != null ? it.plan.step : EX[it.ex].step;
+const plateMount = ex => EX[ex].plate;
+const plateStep = ex => { const m = plateMount(ex); return !m ? null : m === 'single' ? 2.5 : EX[ex].equip === 'barbell' ? 5 : modeOf(ex) === 'each' ? 2.5 : 5; };
+const plateKg = (kg, ex) => { const step = plateStep(ex); return step == null || kg == null ? kg : Math.max(0, Math.floor(kg / step + 1e-9) * step); };
+const itemStep = it => plateStep(it.ex) ?? (it.plan.step != null ? it.plan.step : EX[it.ex].step);
 const workSets = it => (it.sets || []).filter(s => !s.warm);
 const e1rm = (kg, reps) => kg * (1 + reps / 30);
 const lastSession = ex => { const h = workingHistory(ex).filter(x => sameMode(x, ex)); return h.length ? h[h.length - 1] : null; };
@@ -62,18 +65,20 @@ function ensureEntry() {
     reps: last ? last.reps : prevSet ? prevSet.reps : it.plan.lo,
     sec: last ? last.sec : prevSet && prevSet.sec ? prevSet.sec : it.plan.lo,
   };
-  if (EX[it.ex].equip === 'barbell' && entry.kg != null) entry.kg = evenBarbell(entry.kg);
+  if (plateStep(it.ex) != null && entry.kg != null) entry.kg = plateKg(entry.kg, it.ex);
 }
 
-// Старые нечётные веса остаются в истории; новые подходы начинаются с чётного общего веса блинов.
-function evenBarbell(kg) { return Math.max(0, Math.ceil(kg / 2) * 2); }
+// Старые веса остаются в истории; новые подходы используют только собираемые блины.
+function evenBarbell(kg) { return plateKg(kg, 'bench'); }
 
 // Записан только общий вес блинов с двух сторон, без веса грифа.
-function plates(kg) {
-  const side = kg / 2; if (!(side > 0)) return '';
-  let r = side; const out = [];
-  for (const p of [25, 20, 15, 10, 5, 2.5, 1.25, 1]) while (r >= p - 1e-9) { out.push(p); r -= p; }
-  return `на сторону ${out.map(fmt).join(' + ')}${r > 0.01 ? ' (не собрать точно)' : ''} · гриф не учтён`;
+function plates(kg, ex = 'bench') {
+  const m = plateMount(ex); if (!m || !(kg > 0)) return '';
+  const paired = m === 'pair' || (m === 'each' && modeOf(ex) === 'total');
+  const onPeg = paired ? kg / 2 : kg;
+  let r = onPeg; const out = [];
+  for (const p of PLATES) while (r >= p - 1e-9) { out.push(p); r -= p; }
+  return `${paired ? 'на сторону ' : 'на рычаг '}${out.map(fmt).join(' + ')}${r > 0.01 ? ' (не собрать точно)' : ''} · ${EX[ex].equip === 'barbell' ? 'гриф' : 'вес тренажёра'} не учтён`;
 }
 
 function vWorkout() {
@@ -103,7 +108,7 @@ function vWorkout() {
 
   // Ввод подхода
   const md = modeOf(it.ex);
-  const kgLabel = e.type === 'assist' ? 'Помощь' : e.equip === 'barbell' ? 'Кг блинов (обе стороны, без грифа)' : md === 'each' ? (e.equip === 'dumbbell' ? 'Кг (1 гант.)' : 'Кг (сторона)') : e.equip === 'dumbbell' ? 'Кг (обе)' : 'Кг';
+  const kgLabel = e.type === 'assist' ? 'Помощь' : e.equip === 'barbell' ? 'Кг блинов (обе стороны, без грифа)' : plateMount(it.ex) ? md === 'each' ? 'Кг блинов (на сторону)' : plateMount(it.ex) === 'single' ? 'Кг блинов (на рычаг)' : 'Кг блинов (обе стороны)' : md === 'each' ? (e.equip === 'dumbbell' ? 'Кг (1 гант.)' : 'Кг (сторона)') : e.equip === 'dumbbell' ? 'Кг (обе)' : 'Кг';
   const stepper = (f, label, val, mode) => `<div class="field line"><label>${label}</label><div class="stepper">
     <button class="ibtn" data-a="wo-dec" data-f="${f}">−</button><input class="inp num" id="e-${f}" inputmode="${mode}" value="${val != null ? fmt(val) : ''}">
     <button class="ibtn" data-a="wo-inc" data-f="${f}">+</button></div></div>`;
@@ -119,7 +124,7 @@ function vWorkout() {
     h += e.type === 'bw' ? stepper('reps', 'Повторы', entry.reps, 'numeric')
       : stepper('kg', kgLabel, entry.kg, 'decimal') + stepper('reps', 'Повторы', entry.reps, 'numeric');
   }
-  if (e.equip === 'barbell' && md === 'total' && entry.kg) h += `<p class="note" style="margin:-6px 0 10px">${plates(entry.kg)}</p>`;
+  if (plateMount(it.ex) && entry.kg) h += `<p class="note" style="margin:-6px 0 10px">${plates(entry.kg, it.ex)}</p>`;
   const voice = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.SpeechRecognition;
   h += `<button class="btn ${e.type === 'time' ? '' : 'main'}" data-a="wo-log">${it.ex === 'side_plank' ? (it.pendingSide != null ? 'Записать вторую сторону вручную' : 'Записать первую сторону вручную') : `Записать подход${e.type === 'time' ? ' вручную' : ''}`}</button>
     <div class="entry-links">${prev ? '<button data-a="wo-like">Как в прошлый раз</button>' : ''}${voice ? '<button data-a="wo-voice" id="voice-btn">Голосом</button>' : ''}</div>`;
@@ -295,7 +300,9 @@ function logSet(fromHold) {
     if (!entry.reps) return toast('Впиши повторы');
     s.reps = Math.round(entry.reps);
     if (e.type !== 'bw') { if (entry.kg == null) return toast(e.type === 'assist' ? 'Впиши помощь' : 'Впиши вес');
-      if (e.equip === 'barbell' && modeOf(it.ex) === 'total' && entry.kg % 2 !== 0) return toast('Блины на двух сторонах: впиши чётный общий вес');
+      const step = plateStep(it.ex);
+      if (step != null && (entry.kg < 0 || Math.abs(entry.kg / step - Math.round(entry.kg / step)) > 1e-9))
+        return toast(`Этот вес не собрать: доступны ${fmt(plateKg(entry.kg, it.ex))} или ${fmt(plateKg(entry.kg, it.ex) + step)} кг`);
       s.kg = entry.kg; if (e.type === 'w') s.wm = modeOf(it.ex); }
   }
   it.sets.push(s); rateT = { i: w.cur, k: it.sets.length - 1 };
@@ -487,7 +494,7 @@ document.addEventListener('click', async ev => {
       readEntry(); const it = curItem(), d = a === 'wo-inc' ? 1 : -1;
       const stk = stackOf(it.ex), k0 = entry.kg || 0;
       if (ds.f === 'kg' && stk) entry.kg = d > 0 ? (stk.find(x => x > k0 + 0.001) ?? k0) : ([...stk].reverse().find(x => x < k0 - 0.001) ?? k0);
-      else if (ds.f === 'kg' && EX[it.ex].equip === 'barbell') entry.kg = Math.max(0, d > 0 ? Math.floor(k0 / 2) * 2 + 2 : Math.ceil(k0 / 2) * 2 - 2);
+      else if (ds.f === 'kg' && plateStep(it.ex) != null) { const step = plateStep(it.ex); entry.kg = Math.max(0, d > 0 ? Math.floor(k0 / step) * step + step : Math.ceil(k0 / step) * step - step); }
       else if (ds.f === 'kg') entry.kg = Math.max(0, Math.round(((entry.kg || 0) + d * (itemStep(it) || 1)) * 100) / 100);
       if (ds.f === 'reps') entry.reps = Math.max(1, (entry.reps || 0) + d);
       if (ds.f === 'sec') entry.sec = Math.max(5, (entry.sec || 0) + d * 5);
@@ -507,14 +514,17 @@ document.addEventListener('click', async ev => {
       break;
     }
     case 'wo-wmode': {
-      readEntry(); const it = curItem(); D.settings.wmode = Object.assign({}, D.settings.wmode, { [it.ex]: ds.v }); await saveKV('settings');
+      readEntry(); const it = curItem();
+      if (plateMount(it.ex) && it.sets.length && modeOf(it.ex) !== ds.v)
+        return toast('Режим веса нельзя менять после записи подходов: начни отдельное упражнение');
+      D.settings.wmode = Object.assign({}, D.settings.wmode, { [it.ex]: ds.v }); await saveKV('settings');
       if (!it.sets.length) { entry.kg = null; entry = null; }   // прошлые подходы считались иначе — подсказку по весу начинаем заново
       render(); break;
     }
     case 'wo-like': {
       const it = curItem(), prev = lastSession(it.ex); if (!prev) return;
       const ps = workSets(prev.it), s = ps[workSets(it).length] || ps[ps.length - 1];
-      Object.assign(entry, { kg: s.kg != null ? (EX[it.ex].equip === 'barbell' ? evenBarbell(s.kg) : s.kg) : entry.kg, reps: s.reps || entry.reps, sec: s.sec || entry.sec });
+      Object.assign(entry, { kg: s.kg != null ? plateKg(s.kg, it.ex) : entry.kg, reps: s.reps || entry.reps, sec: s.sec || entry.sec });
       render(); break;
     }
     case 'wo-rest-add': w.restUntil = Math.max(w.restUntil, Date.now()) + 30000; saveActive(); restLoop(); { const t = $('#rest-t'); if (t) t.textContent = mmss(w.restUntil - Date.now()); } break;
@@ -524,7 +534,11 @@ document.addEventListener('click', async ev => {
     case 'wo-set-save': {
       const it = curItem(), s = it.sets[+ds.i], g = id => { const x = $(id); return x ? num(x.value) : null; };
       const kg = g('#s-kg');
-      if (EX[it.ex].equip === 'barbell' && kg != null && kg !== s.kg && kg % 2 !== 0) return toast('Блины на двух сторонах: впиши чётный общий вес');
+      const step = plateStep(it.ex);
+      // Старый вес, которого теперь не собрать, разрешаем оставить без изменения при правке повторов;
+      // новое значение обязано соответствовать доступным блинам.
+      if (step != null && kg != null && kg !== s.kg && (kg < 0 || Math.abs(kg / step - Math.round(kg / step)) > 1e-9))
+        return toast(`Этот вес не собрать: доступны ${fmt(plateKg(kg, it.ex))} или ${fmt(plateKg(kg, it.ex) + step)} кг`);
       if ($('#s-sec')) { s.sec = g('#s-sec'); if (s.sides) s.sides = [s.sec, s.sec]; } else { if ($('#s-kg')) s.kg = g('#s-kg'); s.reps = g('#s-reps'); }
       saveActive(); entry = null; closeSheet(); render(); break;
     }

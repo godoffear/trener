@@ -33,8 +33,8 @@ const unrelated = { ...w, id: 'other', items: [{ ex: 'incl_db', sets: [{kg: 15, 
 assert.equal(fix(unrelated), false);
 assert.equal(unrelated.items[0].ex, 'incl_db');
 assert.equal(ex.incl_bb.equip, 'barbell');
-assert.equal(ex.incl_bb.step, 2);
-assert.equal(ex.bench.step, 2);
+assert.equal(ex.incl_bb.step, 5);
+assert.equal(ex.bench.step, 5);
 const savedWorkout = JSON.parse(preUpdate);
 const savedNote = savedWorkout.items.find(x => x.ex === 'incl_db').note;
 const originalWorkout = JSON.stringify(savedWorkout);
@@ -42,11 +42,12 @@ assert.equal(fix(savedWorkout), true, 'migration works on a pre-update workout')
 assert.ok(savedWorkout.items.find(x => x.ex === 'incl_bb').note.startsWith(savedNote), 'original note is preserved');
 assert.deepEqual(Array.from(savedWorkout.items.find(x => x.ex === 'incl_bb').sets, s => [s.kg, s.reps, s.wm]), [[20,6,'total'],[20,8,'total'],[20,8,'total']]);
 const { plates, evenBarbell } = load('workout.js', '({ plates, evenBarbell })');
-assert.equal(evenBarbell(15), 16, 'old odd barbell weights round up for new sessions');
-assert.equal(evenBarbell(17), 18, 'progression suggestion remains even');
+assert.equal(evenBarbell(15), 15, 'available plate weight is preserved');
+assert.equal(evenBarbell(17), 15, 'unavailable old weight rounds down, not up');
 assert.equal(evenBarbell(20), 20);
 assert.match(plates(20), /на сторону 10/);
-assert.match(plates(22), /на сторону 10 \+ 1/);
+assert.match(plates(25), /на сторону 10 \+ 2.5/);
+assert.match(plates(22), /не собрать точно/);
 assert.doesNotMatch(plates(20), /гриф 20/);
 
 // Exercise dbLoad against an in-memory IndexedDB substitute: missing records must not lock out a later backup import.

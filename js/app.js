@@ -49,22 +49,22 @@ const stackOf = ex => { const e = EX[ex]; return e.stack && !(e.equip === 'dumbb
 function progOf(ex, item, light) {
   const e = EX[ex]; if (e.type !== 'w' && e.type !== 'assist') return { kind: 'none' };
   const sessions = workingHistory(ex).filter(h => sameMode(h, ex) && !h.deload).map(h => { const ws = workSets(h.it), rated = ws.filter(x => x.feel); return { sets: ws, disc: h.it.disc || [], light: !!h.light, hard: rated.length >= 2 && rated.filter(x => x.feel === 3).length * 2 >= rated.length, easy: rated.length >= 2 && rated.every(x => x.feel === 1) }; });
-  const step = e.equip === 'barbell' && modeOf(ex) === 'total' ? 2 : item.step != null ? item.step : e.step, stack = stackOf(ex);
-  const r = Progression.suggest({ assist: e.type === 'assist', sessions, lo: item.lo, hi: item.hi, step, planSets: item.sets, light: !!light, stack, maxJumpRatio: e.stack === 'cross' ? 1.4 : Infinity });
-  if (e.equip === 'barbell' && r.kg != null) r.kg = evenBarbell(r.kg);
+  const step = plateStep(ex) ?? (item.step != null ? item.step : e.step), stack = stackOf(ex);
+  const r = Progression.suggest({ assist: e.type === 'assist', sessions, lo: item.lo, hi: item.hi, step, planSets: item.sets, light: !!light, stack, maxJumpRatio: e.stack === 'cross' || plateStep(ex) != null ? 1.4 : Infinity });
+  if (plateStep(ex) != null && r.kg != null) r.kg = plateKg(r.kg, ex);
   // Разгрузочная неделя: вес −15 % от рабочего (в гравитроне помощь та же), история разгрузок в прогрессию не идёт
   if (item.dl && r.kind !== 'start' && r.kind !== 'none' && r.kg != null) {
     const cb = item.dl === 'cb';
     if (e.type === 'assist') return { kind: 'dl', kg: r.kg, from: r.kg, goal: item.hi, same: true, cb };
     const base = r.kind === 'up' ? r.from : r.kg;
     const kg = deloadKg(base, step, stack, cb ? COMEBACK_KG : DELOAD_KG);
-    return { kind: 'dl', kg: e.equip === 'barbell' ? evenBarbell(kg) : kg, from: base, goal: item.hi, cb };
+    return { kind: 'dl', kg: plateKg(kg, ex), from: base, goal: item.hi, cb };
   }
   // Пятничный ориентир на гантелях действует до первой тренировки по новому плану;
   // старые 7,5 кг не должны автоматически заменить согласованные 5 кг.
   if (item.firstKg != null && !light && !item.dl && !exHistory(ex).some(h => h.it.plan?.firstKg === item.firstKg))
-    return { kind: 'initial', kg: item.firstKg };
-  if (item.noUp && r.kind === 'up') return { kind: 'same', kg: r.from, goal: item.hi, held: 'plan' };
+    return { kind: 'initial', kg: plateKg(item.firstKg, ex) };
+  if (item.noUp && r.kind === 'up') return { kind: 'same', kg: plateKg(r.from, ex), goal: item.hi, held: 'plan' };
   return r;
 }
 // Короткая подпись веса и подсказка для экрана тренировки

@@ -767,8 +767,21 @@ const EX = {
 };
 for (const id in EX) EX[id].id = id;
 
+// Блины нового зала: 2,5 / 5 / 10 / 25 кг. pair — симметричная пара (ввод суммы),
+// each — независимые стороны (обычно ввод одной стороны), single — один нагружаемый рычаг.
+// Селекторные тренажёры, кроссовер, гантели и готовые штанги не входят в этот список.
+const PLATES = [25, 10, 5, 2.5];
+const PLATE_MOUNTS = {
+  pair: ['bench', 'incl_bb', 'rdl', 'leg_press', 'hack_squat', 'machine_squat', 'smith_rdl', 'smith_calf', 'calf_lp'],
+  each: ['chest_press', 'incl_press_m', 'sh_press', 'lever_row_one'],
+  single: ['calf', 'seated_calf', 'crunch_m'],
+};
+for (const [mount, ids] of Object.entries(PLATE_MOUNTS)) for (const id of ids) {
+  EX[id].plate = mount;
+  EX[id].step = mount === 'pair' ? 5 : 2.5;
+}
 // Доступные веса, кг (по возрастанию): cross — плиты кроссовера (по фото), db — гантели зала (вес одной гантели, 27,5 на фото не было),
-// fixed — готовые штанги (прямая и EZ). Машины на 5 кг и блины 5 кг: шаг 5, список не нужен.
+// fixed — готовые штанги (прямая и EZ).
 const STACKS = {
   cross: Array.from({ length: 20 }, (_, i) => (i + 1) * 5), // новый кроссовер: 5–100 кг, шаг 5
   db: [5, 7.5, 10, 12.5, 15, 17.5, 20, 22.5, 25, 30, 32.5, 35, 37.5, 40],

@@ -14,7 +14,7 @@ const { defaultProgram, restOf, PROGRAM_V } = load('program.js', '({defaultProgr
 assert.equal(PROGRAM_V, 26);
 assert.equal(EX.lever_row_one.defWm, 'each');
 assert.equal(EX.lever_row_one.equip, 'machine');
-assert.equal(EX.lever_row_one.step, 5);
+assert.equal(EX.lever_row_one.step, 2.5);
 assert.equal(EX.lever_row_one.img, 'Chest_Supported_Lever_Row');
 for (const frame of ['0.webp', '1.webp']) {
   const file = path.join(root, 'img', 'ex', EX.lever_row_one.img, frame);
