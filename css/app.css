@@ -407,6 +407,7 @@ details.spoil>summary{gap:8px}
 .rate-in>div{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
 .rate-in button{min-height:44px;border:0;border-radius:12px;font-weight:700;font-size:14px;background:var(--card2);color:var(--text)}
 .rate-in .f1{box-shadow:inset 0 -3px 0 #6fc3ff}.rate-in .f2{box-shadow:inset 0 -3px 0 var(--acc)}.rate-in .f3{box-shadow:inset 0 -3px 0 var(--bad)}
+.rate-in button.selected{outline:2px solid var(--acc);outline-offset:1px;background:var(--acc-soft)}
 .ss-banner{padding:6px 10px;margin-bottom:8px;font-size:12px}
 .ss-banner b{font-size:11px}
 .wo-sp>.btn{width:100%;box-sizing:border-box}
@@ -464,7 +465,7 @@ h1,h2,h3,.num{font-weight:600}
 .wo-dots button{min-width:44px;height:44px;font-weight:600}
 .wo-dots button.on{border-color:var(--acc);color:var(--acc);background:var(--acc-soft)}
 .wo-dots button.done{color:var(--acc);border-color:var(--card2)}
-.wo-dots button.done:not(.on)::after{content:'✓';font-size:11px;margin-left:2px}
+.wo-dots button.done::after{content:'✓';font-size:11px;margin-left:2px}
 .wo-name h2{font-size:21px;line-height:1.25;overflow-wrap:anywhere;text-wrap:balance}
 .wo-target{gap:var(--s1) var(--s2);margin:var(--s1) 0}
 .wo-target>b{font-size:20px;font-weight:600}

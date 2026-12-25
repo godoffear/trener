@@ -27,5 +27,7 @@ assert.deepEqual(Array.from(get('curItem().sets[0].sides')), [40, 35]);
 assert.equal(get('curItem().pendingSide'), undefined);
 assert.ok(get('D.active.restUntil > Date.now()'), 'rest starts after both sides');
 get('D.active.items.push({ex:"plank", sets:[], plan:{sets:1,lo:30,rest:60}}); D.active.cur=1; entry={sec:30}; logSet(true)');
-assert.equal(get('curItem().sets.length'), 1, 'ordinary timed exercises stay one-phase');
+assert.equal(get('curItem().sets.length'), 0, 'unrated bilateral set blocks a new timed set');
+get('D.active.items[0].sets[0].feel=2; logSet(true)');
+assert.equal(get('curItem().sets.length'), 1, 'ordinary timed exercises stay one-phase once rated');
 console.log('side plank two phases + rest + other timed exercises OK');

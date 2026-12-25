@@ -28,6 +28,19 @@
     if (!a) return { kind: 'start' };
     const prev = sessions.length > 1 ? analyse(sessions[sessions.length - 2].sets, lo, assist) : null;
     const minReps = Math.min(...a.atKg.map(s => s.reps));
+    const working = last.sets.filter(s => s.kg != null && s.reps != null).slice(0, planSets);
+    const poor = working.filter(s => s.reps < lo).length >= 2 && working.filter(s => s.reps < lo).length * 2 >= working.length;
+    const oldSets = sessions.length > 1 ? sessions[sessions.length - 2].sets.filter(s => s.kg != null && s.reps != null).slice(0, planSets) : [];
+    const oldPoor = oldSets.filter(s => s.reps < lo).length >= 2 && oldSets.filter(s => s.reps < lo).length * 2 >= oldSets.length;
+    // Несколько неудачных подходов нельзя маскировать одним сильным; сначала закрепляем низ диапазона.
+    if (poor && !a.failed) {
+      if (oldPoor && prev && prev.kg === a.kg) {
+        let kg = assist ? Math.max(a.kg + step, toStep(a.kg * 1.1, step)) : Math.max(0, Math.min(a.kg - step, toStep(a.kg * 0.9, step)));
+        if (stack && stack.length && !assist) kg = [...stack].reverse().find(x => x < a.kg) ?? a.kg;
+        return { kind: 'down', kg, from: a.kg };
+      }
+      return { kind: 'same', kg: a.kg, goal: lo };
+    }
     // Стопка с неровными плитами (кроссовер): вес берём только из списка; если следующая плита далеко (>20 %), сначала +2 повтора сверх верха (+4, если плита дальше чем на 40 %)
     const st = stack && stack.length && !assist ? stack : null;
     const nextUp = st ? st.find(x => x > a.kg + 0.001) : null;
@@ -43,7 +56,7 @@
       }
       return { kind: 'same', kg: a.kg, goal: lo };
     }
-    const topReached = a.atKg.length >= need && minReps >= topReps;
+    const topReached = a.atKg.length >= need && minReps >= topReps && !working.some(s => s.reps < lo) && (!assist || working.every(s => s.kg === a.kg && s.reps >= topReps));
     if (topReached) {
       if (st && !nextUp) return { kind: 'same', kg: a.kg, goal: hi };   // выше плиты нет
       if (jump > maxJumpRatio) return { kind: 'same', kg: a.kg, goal: hi, held: 'jump' };
@@ -52,7 +65,7 @@
       if (held) return { kind: 'same', kg: a.kg, goal: hi, held };
       return { kind: 'up', kg, from: a.kg, reps: minReps };
     }
-    return { kind: 'same', kg: a.kg, goal: Math.min(topReps, minReps + 1), easy: !!last.easy };
+    return { kind: 'same', kg: a.kg, goal: Math.min(topReps, Math.max(lo, minReps + (last.hard ? 0 : 1))), easy: !!last.easy, ...(last.hard ? { held: 'hard' } : {}) };
   }
 
   const api = { suggest, analyse };

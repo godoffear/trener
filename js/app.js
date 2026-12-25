@@ -1,6 +1,6 @@
 // Тренер — экраны и навигация. Ванильный JS без зависимостей.
 // Отрисовка: функции v*() возвращают HTML-строку, клики ловит один обработчик по data-a.
-const APP_VERSION = '58.0';
+const APP_VERSION = '59.0';
 const UPDATE_REPO = 'godoffear/trener';
 
 // ───── Даты ─────
@@ -163,6 +163,10 @@ function render() {
   applyTheme();
   const v = { today: vToday, prog: vProgram, stats: vStats, ach: vAch, more: vMore, workout: vWorkout }[tab];
   $('#app').innerHTML = v();
+  if (tab === 'workout') {
+    const row = document.querySelector('.wo-dots'), current = row && row.querySelector('[aria-current="step"]');
+    if (row && current) row.scrollLeft = Math.max(0, current.offsetLeft - row.offsetLeft - (row.clientWidth - current.offsetWidth) / 2);
+  }
   document.body.classList.toggle('in-workout', tab === 'workout');
   keepAwake(); clockLoop();
   $('#tabs').innerHTML = [['today', 'Сегодня'], ['prog', 'Программа'], ['stats', 'Прогресс'], ['ach', 'Награды'], ['more', 'Ещё']]
@@ -364,7 +368,7 @@ function sheetAdd(dayId) {
 const keyHTML = e => e.key ? `<ul class="keys">${e.key.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : '';
 function photosHTML(e, withMap) {
   const mus = musclesHTML(e);
-  return `<details class="fold photos"><summary>Анимация упражнения</summary><div class="anim" title="Нажми, чтобы остановить"><img src="img/ex/${e.img}/0.webp" alt="Старт"><img class="b" src="img/ex/${e.img}/1.webp" alt="Финиш"></div>${e.photo ? `<p class="note" style="margin:0 0 8px">${esc(e.photo)}</p>` : ''}</details>`
+  return (e.visualPending ? `<div class="note">Анимация этого упражнения пока не проверена. Ориентируйся на текст техники; схему добавим после проверки.</div>` : `<details class="fold photos"><summary>Анимация упражнения</summary><div class="anim" title="Нажми, чтобы остановить"><img src="img/ex/${e.img}/0.webp" alt="Старт"><img class="b" src="img/ex/${e.img}/1.webp" alt="Финиш"></div>${e.photo ? `<p class="note" style="margin:0 0 8px">${esc(e.photo)}</p>` : ''}</details>`)
     + (mus ? `<details class="fold photos"><summary>Мышцы</summary>${mus}</details>` : '');
 }
 function sheetTech(id) {

@@ -39,4 +39,8 @@ t('сегодня облегчённо → без прибавки', suggest({ .
 t('на рабочем весе всего один подход на верху — не хватает для прибавки', suggest({ ...W, sessions: [ses(S([20, 8], [20, 8], [22.5, 10]))] }), { kind: 'same', kg: 22.5 });
 t('в плане 1 подход — достаточно одного', suggest({ lo: 30, hi: 45, step: 0, planSets: 1, sessions: [ses(S([10, 45]))] }).kind === 'up' ? { kind: 'up' } : { kind: '?' }, { kind: 'up' });
 t('шаг гантелей 2 кг', suggest({ lo: 8, hi: 12, step: 2, planSets: 3, sessions: [ses(S([10, 12], [10, 12], [10, 12]))] }), { kind: 'up', kg: 12 });
+t('бабочка 30×14/11/9, план 12–15 → цель не ниже 12', suggest({ lo: 12, hi: 15, step: 5, planSets: 3, sessions: [ses(S([30, 14], [30, 11], [30, 9]))] }), { kind: 'same', kg: 30, goal: 12 });
+t('два недобора из трёх не скрываются одним удачным сетом', suggest({ lo: 8, hi: 12, step: 5, planSets: 3, sessions: [ses(S([20, 15], [20, 6], [20, 6]))] }), { kind: 'same', kg: 20, goal: 8 });
+t('смешанная помощь не даёт преждевременно снижать её', suggest({ ...W, assist: true, step: 5, planSets: 4, sessions: [ses(S([30, 10], [30, 10], [30, 10], [35, 6]))] }), { kind: 'same', kg: 30 });
+t('тяжело до верха диапазона не повышает цель', suggest({ lo: 8, hi: 12, step: 5, planSets: 3, sessions: [ses(S([20, 12], [20, 8], [20, 9]), { hard: true })] }), { kind: 'same', kg: 20, goal: 8, held: 'hard' });
 process.exit(bad ? 1 : 0);

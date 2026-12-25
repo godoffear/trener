@@ -91,7 +91,7 @@ function vWorkout() {
     <div class="wo-title"><b class="num">${w.cur + 1} / ${n}</b><span>${esc(day ? day.name : '')}${w.deload ? (w.deload === 'cb' ? ' · после перерыва' : ' · разгрузка') : ''}${w.light ? ' · облегчённо' : ''}</span></div>
     <div class="wo-clock num" id="wo-clock" aria-label="Время тренировки">${clockText()}</div>
     <button class="btn small-btn" data-a="wo-finish">Завершить</button></div>
-    <div class="wo-dots">${w.items.map((x, i) => `<button data-a="wo-go" data-i="${i}" class="${i === w.cur ? 'on' : ''}${(x.extra ? workSets(x).length : workSets(x).length >= x.plan.sets) ? ' done' : ''}" aria-label="Упражнение ${i + 1}">${i + 1}</button>`).join('')}</div>`;
+    <div class="wo-dots">${w.items.map((x, i) => `<button data-a="wo-go" data-i="${i}" class="${i === w.cur ? 'on' : ''}${(x.extra ? workSets(x).length : workSets(x).length >= x.plan.sets) ? ' done' : ''}" aria-label="Упражнение ${i + 1}"${i === w.cur ? ' aria-current="step"' : ''}>${i + 1}</button>`).join('')}</div>`;
 
   const sp = ssPair(w.cur);
   h += `<div class="card wo">
@@ -102,9 +102,9 @@ function vWorkout() {
     ${pt.hint ? `<div class="prog ${pr.kind}">${esc(pt.hint)}</div>` : ''}
     ${prev && prev.it.note ? `<div class="wo-note">${esc(prev.it.note)}</div>` : ''}
     ${it.disc.length ? `<div class="warnbox">Дискомфорт: ${esc(it.disc.map(d => `${d.zone} ${d.lvl}/5`).join(', '))}. Прибавки не будет.</div>` : ''}`;
-  const rt = rateT && rateT.i === w.cur && it.sets[rateT.k];
+  const pending = it.sets.findIndex(s => !s.warm && !s.feel);
   if (it.sets.length) h += `<div class="sets">${it.sets.map((s, i) => `<button class="setchip${s.feel ? ' f' + s.feel : ''}" data-a="wo-set" data-i="${i}"><b>${i + 1}</b>${setText(e, s)}</button>`).join('')}</div>`;
-  if (rt && !rt.feel) h += `<div class="rate-in"><span>Как прошёл подход?</span><div><button data-a="wo-rate" data-v="1" class="f1">Легко</button><button data-a="wo-rate" data-v="2" class="f2">Нормально</button><button data-a="wo-rate" data-v="3" class="f3">Тяжело</button></div></div>`;
+  if (pending >= 0) h += `<div class="rate-in"><span>Как прошёл подход ${pending + 1}?</span><div><button data-a="wo-rate" data-i="${pending}" data-v="1" class="f1">Легко</button><button data-a="wo-rate" data-i="${pending}" data-v="2" class="f2">Нормально</button><button data-a="wo-rate" data-i="${pending}" data-v="3" class="f3">Тяжело</button></div></div>`;
 
   // Ввод подхода
   const md = modeOf(it.ex);
@@ -145,26 +145,34 @@ function vWorkout() {
   h += `${it.ss && w.cur > 0 ? `<button class="btn ghost" data-a="wo-go" data-i="${w.cur - 1}">‹ К «${esc(EX[w.items[w.cur - 1].ex].name)}»</button>` : ''}
     ${w.items[w.cur + 1] && w.items[w.cur + 1].ss ? `<button class="btn ghost" data-a="wo-go" data-i="${w.cur + 1}">Суперсет: ${esc(EX[w.items[w.cur + 1].ex].name)} ›</button>` : ''}`;
   const last = w.cur === n - 1;
-  if (autoNext && autoNext.from === w.cur && autoNext.ss)
-    h += `<div class="auto-next ss"><span>Следом по суперсету: <b>${esc(EX[w.items[autoNext.to].ex].name)}</b></span><button class="btn" data-a="wo-stay">Остаться</button></div>`;
-  else if (autoNext && autoNext.from === w.cur)
-    h += `<div class="auto-next"><span>Следующее упражнение через <b id="auto-t">${Math.ceil((autoNext.until - Date.now()) / 1000)}</b> с</span><button class="btn" data-a="wo-stay">Остаться</button></div>`;
   h += `<button class="btn ${done >= need ? 'main' : 'ghost'}" style="margin-top:8px" data-a="${last ? 'wo-finish' : 'wo-next'}">${last ? 'Завершить тренировку' : 'Следующее упражнение →'}</button></div>`;
   const resting = w.restUntil > Date.now();
   if (resting) h += `<div class="rest" id="rest"><div><span class="muted small">Отдых</span><b class="num" id="rest-t">${mmss(w.restUntil - Date.now())}</b></div>
     <button class="btn" data-a="wo-rest-add">+30 с</button><button class="btn" data-a="wo-rest-skip">Закончить отдых</button></div>`;
   return h;
 }
-let rateT = null;   // { i, k } — последний записанный подход, который ещё без оценки
 const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
 const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 // ───── Таймер отдыха ─────
-// Один таймер раз в секунду: отдых и автопереход к следующему упражнению.
-// Когда приложение свёрнуто — таймер не крутится (меньше нагрев), при возврате запускается снова.
-let autoNext = null, lastPip = 0;
-let hold = null;      // { start, target } — идёт таймер упражнения на время (планка, вис)  // { until, from } — переход через 7 с после последнего подхода
-const AUTO_NEXT_MS = 7000, SS_SWITCH_MS = 2000;
+// Таймер отдыха не управляет переходом — только звонком и уведомлением.
+let lastPip = 0;
+let hold = null;
+const unratedSet = w => w && w.items.some(it => it.sets.some(s => !s.warm && !s.feel));
+function afterRating(w, i) {
+  const pendingExercise = w.items.findIndex(it => it.sets.some(s => !s.warm && !s.feel));
+  if (pendingExercise >= 0) {
+    w.cur = pendingExercise; saveActive(); entry = null; render(); return;
+  }
+  const pair = ssPair(i), left = x => workSets(x).length < x.plan.sets;
+  if (pair) {
+    const other = i === pair.main ? pair.ss : pair.main;
+    if (left(w.items[other])) w.cur = other;
+    else if (!left(w.items[i]) && pair.ss < w.items.length - 1) w.cur = pair.ss + 1;
+  } else if (!w.items[i].extra && !left(w.items[i]) && i < w.items.length - 1) w.cur = i + 1;
+  saveActive(); entry = null; render();
+  if (w.items.every(x => workSets(x).length >= x.plan.sets) && !unratedSet(w)) finishPrompt();
+}
 // Суперсет: основное упражнение i и следующий за ним пункт с ss. → { main, ss } или null
 function ssPair(i) {
   const w = D.active, a = w.items[i]; if (!a) return null;
@@ -172,7 +180,6 @@ function ssPair(i) {
   if (a.ss && i > 0) return { main: i - 1, ss: i };
   return null;
 }
-let ssTimer = 0;
 // Часы всей тренировки в шапке: сколько прошло с «Начать тренировку». Обновляются раз в секунду, только на экране тренировки.
 let clockT = 0;
 // Чистое время тренировки: без пауз (простой > 10 мин)
@@ -189,7 +196,7 @@ const lastAct = w => w.lastAct || Math.max(w.start, ...w.items.flatMap(it => it.
 function touch() { const w = D.active; if (w && !w.pauseAt) w.lastAct = Date.now(); }
 function checkIdle() {
   const w = D.active; if (!w) return false;
-  if (!w.pauseAt && Date.now() - lastAct(w) > IDLE_MS) { w.pauseAt = lastAct(w); w.restUntil = 0; autoNext = null; hold = null; saveActive(); }
+  if (!w.pauseAt && Date.now() - lastAct(w) > IDLE_MS) { w.pauseAt = lastAct(w); w.restUntil = 0; hold = null; saveActive(); }
   if (w.pauseAt && !(sheetOpen && $('[data-a="wo-resume"]'))) { sheetPaused(); return true; }
   return !!w.pauseAt;
 }
@@ -202,15 +209,11 @@ function sheetPaused() {
 }
 function restLoop() {
   clearInterval(restTimer);
-  if (document.hidden || !D.active || (!D.active.restUntil && !autoNext && !hold)) return;
+  if (document.hidden || !D.active || (!D.active.restUntil && !hold)) return;
   restTimer = setInterval(tick, 1000);
 }
-function goAuto() {
-  const w = D.active, a = autoNext; autoNext = null; if (!w || !a) return;
-  w.cur = a.to != null ? a.to : w.cur + 1; saveActive(); entry = null; render(); scrollTo(0, 0);
-}
 function tick() {
-  const w = D.active; if (!w) { autoNext = null; return clearInterval(restTimer); }
+  const w = D.active; if (!w) return clearInterval(restTimer);
   const now = Date.now();
   if (w.restUntil) {
     const left = w.restUntil - now, el = $('#rest-t');
@@ -223,19 +226,13 @@ function tick() {
       const sec = Math.ceil(left / 1000); if (sec <= 3 && sec !== lastPip) { lastPip = sec; pip(); }
     }
   }
-  if (autoNext) {
-    const left = autoNext.until - now, el = $('#auto-t');
-    if (autoNext.from !== w.cur || tab !== 'workout') autoNext = null;
-    else if (left <= 0) goAuto();
-    else if (el) el.textContent = Math.ceil(left / 1000);
-  }
   if (hold) {
     const left = hold.start + hold.target * 1000 - now, el = $('#hold-t');
     if (left <= 0) { const t = hold.target; hold = null; alarm(w.items[w.cur].ex === 'side_plank' && w.items[w.cur].pendingSide == null ? 'Время! Перейди на другую сторону' : 'Время! Записал ' + t + ' с'); entry.sec = t; logSet(true); return; }
     if (el) el.textContent = Math.ceil(left / 1000);
     const sec = Math.ceil(left / 1000); if (sec <= 3 && sec !== lastPip) { lastPip = sec; pip(); }
   }
-  if (!w.restUntil && !autoNext && !hold) clearInterval(restTimer);
+  if (!w.restUntil && !hold) clearInterval(restTimer);
 }
 // Конец отдыха и конец таймера планки: выбранный звук (js/sounds.js), вибрация и системное уведомление —
 // его звук Android проигрывает поверх музыки, даже в наушниках. Громкость и выбор звука — «Ещё» → «Звук отдыха».
@@ -283,6 +280,7 @@ function readEntry() {
 }
 function logSet(fromHold) {
   const w = D.active, it = curItem(), e = EX[it.ex];
+  if (unratedSet(w)) return toast('Сначала оцени записанный подход');
   if (!fromHold) readEntry();
   const s = { t: Date.now() };
   if (e.type === 'time') {
@@ -305,44 +303,19 @@ function logSet(fromHold) {
         return toast(`Этот вес не собрать: доступны ${fmt(plateKg(entry.kg, it.ex))} или ${fmt(plateKg(entry.kg, it.ex) + step)} кг`);
       s.kg = entry.kg; if (e.type === 'w') s.wm = modeOf(it.ex); }
   }
-  it.sets.push(s); rateT = { i: w.cur, k: it.sets.length - 1 };
-  const more = it.extra || workSets(it).length < it.plan.sets || w.cur < w.items.length - 1;
-  if (!it.ss) { w.restUntil = more ? Date.now() + it.plan.rest * 1000 : 0; lastPip = 0; }   // суперсет идёт в паузах основного — его таймер не трогаем
-  // последний по плану подход — через 7 с сам переходим к следующему упражнению (отдых продолжается)
-  autoNext = null; clearTimeout(ssTimer);
-  const pr = ssPair(w.cur), left = x => workSets(x).length < x.plan.sets;
-  if (pr) {   // суперсет: чередуем, пока у второго упражнения пары остались подходы; потом — дальше по плану
-    const other = w.cur === pr.main ? pr.ss : pr.main;
-    if (left(w.items[other])) {
-      const a = autoNext = { until: Date.now() + SS_SWITCH_MS, from: w.cur, to: other, ss: true };
-      ssTimer = setTimeout(() => { if (autoNext === a && D.active && D.active.cur === a.from && tab === 'workout') goAuto(); }, SS_SWITCH_MS);
-    } else if (workSets(it).length >= it.plan.sets && pr.ss < w.items.length - 1)
-      autoNext = { until: Date.now() + AUTO_NEXT_MS, from: w.cur, to: pr.ss + 1 };
-  } else if (!it.extra && workSets(it).length === it.plan.sets && w.cur < w.items.length - 1)
-    autoNext = { until: Date.now() + AUTO_NEXT_MS, from: w.cur, to: w.cur + 1 };
+  it.sets.push(s);
+  if (!it.ss) { w.restUntil = Date.now() + it.plan.rest * 1000; lastPip = 0; }
   saveActive(); render(); restLoop();
-  if (!more && w.items.every(x => workSets(x).length >= x.plan.sets)) setTimeout(finishPrompt, 350);
 }
 
-// После последнего подхода по плану: выбор «завершить / ещё гравитрон», 20 секунд на ответ — иначе тренировка завершается сама
-let finTimer = 0;
-const FIN_SEC = 20;
+// После оценки последнего подхода предлагаем завершить; без явного выбора тренировку не закрываем.
 function finishPrompt() {
-  const w = D.active; if (!w || tab !== 'workout' || sheetOpen) return;
-  let left = FIN_SEC;
+  const w = D.active; if (!w || tab !== 'workout' || sheetOpen || unratedSet(w)) return;
   openSheet(`<h2>Тренировка выполнена</h2>
-    <p class="muted" style="margin:0 0 14px">${hasGrav() ? 'Завершить или добавить ещё подходы гравитрона?' : 'Завершить тренировку?'} Без ответа тренировка завершится сама.</p>
-    <button class="btn main" data-a="wo-finish-now">Завершить тренировку · <span id="fin-cd">${left}</span></button>
+    <p class="muted" style="margin:0 0 14px">${hasGrav() ? 'Завершить или добавить ещё подходы гравитрона?' : 'Завершить тренировку?'}</p>
+    <button class="btn main" data-a="wo-finish-now">Завершить тренировку</button>
     ${hasGrav() ? '<button class="btn" style="margin-top:8px" data-a="wo-extra">Ещё подходы гравитрона</button>' : ''}
     <button class="btn ghost" style="margin-top:8px" data-a="sheetclose">Вернуться</button>`);
-  clearInterval(finTimer);
-  finTimer = setInterval(() => {
-    const el = document.getElementById('fin-cd');
-    if (!el || !D.active) return clearInterval(finTimer);   // окно закрыли — ждать больше не надо
-    if (document.hidden) return;                            // приложение свёрнуто — время не идёт
-    left--; el.textContent = left;
-    if (left <= 0) { clearInterval(finTimer); closeSheet(); finishWorkout(true); }
-  }, 1000);
 }
 
 // ───── Итог ─────
@@ -422,8 +395,8 @@ function sheetSet(i) {
   const it = curItem(), e = EX[it.ex], s = it.sets[i];
   const f = (id, label, v, m) => `<div class="field"><label>${label}</label><input class="inp" id="${id}" inputmode="${m}" value="${v != null ? fmt(v) : ''}"></div>`;
   openSheet(`<h2>Подход ${i + 1}</h2>
-    ${e.type === 'time' ? f('s-sec', 'Секунд', s.sec, 'numeric') : `<div class="row2">${e.type !== 'bw' ? f('s-kg', e.type === 'assist' ? 'Помощь, кг' : 'Кг', s.kg, 'decimal') : ''}${f('s-reps', 'Повторы', s.reps, 'numeric')}</div>
-`}
+    ${e.type === 'time' ? f('s-sec', 'Секунд', s.sec, 'numeric') : `<div class="row2">${e.type !== 'bw' ? f('s-kg', e.type === 'assist' ? 'Помощь, кг' : 'Кг', s.kg, 'decimal') : ''}${f('s-reps', 'Повторы', s.reps, 'numeric')}</div>`}
+    <div class="rate-in"><span>Ощущение после подхода</span><div>${['Легко', 'Нормально', 'Тяжело'].map((label, k) => `<button type="button" class="f${k + 1}${s.feel === k + 1 ? ' selected' : ''}" data-a="wo-set-rate" data-i="${i}" data-v="${k + 1}">${label}</button>`).join('')}</div></div>
     <button class="btn main" data-a="wo-set-save" data-i="${i}">Сохранить</button>
     <button class="btn ghost danger" style="margin-top:8px" data-a="wo-set-del" data-i="${i}">Удалить подход</button>`);
 }
@@ -474,6 +447,11 @@ document.addEventListener('click', async ev => {
   ensureAudio();
   const w = D.active;
   if (a !== 'wo-resume' && a !== 'wo-finish-paused' && a !== 'wo-finish' && a !== 'wo-finish-now') touch();
+  if (['wo-go', 'wo-next', 'wo-back', 'wo-log', 'wo-hold', 'wo-finish', 'wo-finish-now', 'wo-finish-paused'].includes(a) && unratedSet(w)) {
+    const i = w.items.findIndex(it => it.sets.some(s => !s.warm && !s.feel));
+    if (i !== w.cur) { w.cur = i; entry = null; saveActive(); render(); }
+    return toast('Сначала оцени записанный подход');
+  }
   switch (a) {
     case 'wo-resume': if (w && w.pauseAt) { w.paused = (w.paused || 0) + Date.now() - w.pauseAt; w.pauseAt = 0; w.lastAct = Date.now(); saveActive(); } closeSheet(); render(); break;
     case 'wo-finish-paused': closeSheet(); finishWorkout(true); break;
@@ -481,14 +459,18 @@ document.addEventListener('click', async ev => {
     case 'sheetclose': closeSheet(); break;
     case 'ck': checkSt[ds.k] = +ds.v; sheetCheck(checkSt.dayId); break;
     case 'wo-begin': askNotify(); startWorkout(checkSt.dayId, !!ds.light); break;
-    case 'wo-back': autoNext = null; hold = null; readEntry(); tab = 'today'; render(); keepAwake(); break;
-    case 'wo-go': autoNext = null; hold = null; readEntry(); w.cur = +ds.i; saveActive(); render(); scrollTo(0, 0); break;
-    case 'wo-next': autoNext = null; hold = null; readEntry(); w.cur = Math.min(w.items.length - 1, w.cur + 1); saveActive(); render(); scrollTo(0, 0); break;
+    case 'wo-back': hold = null; readEntry(); tab = 'today'; render(); keepAwake(); break;
+    case 'wo-go': hold = null; readEntry(); w.cur = +ds.i; saveActive(); render(); scrollTo(0, 0); break;
+    case 'wo-next': hold = null; readEntry(); w.cur = Math.min(w.items.length - 1, w.cur + 1); saveActive(); render(); scrollTo(0, 0); break;
     case 'wo-finish': readEntry(); sheetFinish(); break;
     case 'wo-cancel':
       if (!confirm('Отменить тренировку? Ничего не сохранится.')) return;
-      rateT = null; D.active = null; await saveActive(); clearInterval(restTimer); entry = null; tab = 'today'; render(); toast('Тренировка отменена'); break;
-    case 'wo-rate': { const st = rateT && w.items[rateT.i] && w.items[rateT.i].sets[rateT.k]; if (st) { st.feel = +ds.v; saveActive(); } rateT = null; render(); break; }
+      D.active = null; await saveActive(); clearInterval(restTimer); entry = null; tab = 'today'; render(); toast('Тренировка отменена'); break;
+    case 'wo-rate': {
+      const i = w.cur, st = curItem().sets[+ds.i];
+      if (!st || st.feel || ![1, 2, 3].includes(+ds.v)) break;
+      st.feel = +ds.v; saveActive(); afterRating(w, i); break;
+    }
     case 'wo-warm': { const it = curItem(); it.warm = !it.warm; saveActive(); render(); break; }
     case 'wo-inc': case 'wo-dec': {
       readEntry(); const it = curItem(), d = a === 'wo-inc' ? 1 : -1;
@@ -504,7 +486,7 @@ document.addEventListener('click', async ev => {
     case 'wo-log': hold = null; logSet(); break;
     case 'wo-hold': {
       readEntry(); const target = Math.round(entry.sec || curItem().plan.lo);
-      w.restUntil = 0; autoNext = null; lastPip = 0; hold = { start: Date.now(), target };
+      w.restUntil = 0; lastPip = 0; hold = { start: Date.now(), target };
       render(); restLoop(); break;
     }
     case 'wo-hold-stop': {
@@ -528,11 +510,18 @@ document.addEventListener('click', async ev => {
       render(); break;
     }
     case 'wo-rest-add': w.restUntil = Math.max(w.restUntil, Date.now()) + 30000; saveActive(); restLoop(); { const t = $('#rest-t'); if (t) t.textContent = mmss(w.restUntil - Date.now()); } break;
-    case 'wo-stay': autoNext = null; clearTimeout(ssTimer); render(); break;
     case 'wo-rest-skip': w.restUntil = 0; saveActive(); clearInterval(restTimer); render(); break;
     case 'wo-set': sheetSet(+ds.i); break;
+    case 'wo-set-rate': {
+      const it = curItem(), s = it.sets[+ds.i];
+      if (!s || ![1, 2, 3].includes(+ds.v)) break;
+      const row = el.closest('.rate-in');
+      row.querySelectorAll('button').forEach(btn => btn.classList.toggle('selected', btn === el));
+      row.dataset.feel = ds.v; break;
+    }
     case 'wo-set-save': {
-      const it = curItem(), s = it.sets[+ds.i], g = id => { const x = $(id); return x ? num(x.value) : null; };
+      const it = curItem(), s = it.sets[+ds.i], wasUnrated = !s.feel, i = w.cur;
+      const g = id => { const x = $(id); return x ? num(x.value) : null; };
       const kg = g('#s-kg');
       const step = plateStep(it.ex);
       // Старый вес, которого теперь не собрать, разрешаем оставить без изменения при правке повторов;
@@ -540,7 +529,11 @@ document.addEventListener('click', async ev => {
       if (step != null && kg != null && kg !== s.kg && (kg < 0 || Math.abs(kg / step - Math.round(kg / step)) > 1e-9))
         return toast(`Этот вес не собрать: доступны ${fmt(plateKg(kg, it.ex))} или ${fmt(plateKg(kg, it.ex) + step)} кг`);
       if ($('#s-sec')) { s.sec = g('#s-sec'); if (s.sides) s.sides = [s.sec, s.sec]; } else { if ($('#s-kg')) s.kg = g('#s-kg'); s.reps = g('#s-reps'); }
-      saveActive(); entry = null; closeSheet(); render(); break;
+      const selectedFeel = document.querySelector('#sheet .rate-in[data-feel]');
+      if (selectedFeel) s.feel = +selectedFeel.dataset.feel;
+      saveActive(); entry = null; closeSheet();
+      if (wasUnrated && s.feel) afterRating(w, i); else render();
+      break;
     }
     case 'wo-set-del': curItem().sets.splice(+ds.i, 1); saveActive(); entry = null; closeSheet(); render(); break;
     case 'wo-extra': {
