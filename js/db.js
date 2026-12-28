@@ -67,6 +67,15 @@ function fixChestPressWorkout(w) {
   }
   return changed;
 }
+// 28.12: 12,5 кг — на одну гантель, не суммарный вес двух.
+// Только подтверждённая завершённая тренировка; веса, повторы и прежние занятия не меняем.
+function fixInclineDumbbellDec28(w) {
+  if (!w || w.id !== 'my6m32mghu54' || w.date !== '2026-12-28' || w.day !== 'A' || !w.done) return false;
+  const it = w.items && w.items.find(x => x.ex === 'incl_db' && x.sets && x.sets.length === 3);
+  if (!it || it.sets.some(s => s.kg !== 12.5 || s.reps !== 12 || s.wm !== 'total')) return false;
+  for (const s of it.sets) s.wm = 'each';
+  return true;
+}
 // 21.12 скручивания записаны под упражнением на блоке, но фактически были
 // выполнены на рычажном тренажёре с блинами: 25 кг на одном рычаге.
 function fixPlateCrunchWorkout(w) {
@@ -83,6 +92,12 @@ async function dbLoad() {
   await dbOpen();
   const kv = await dbAll('kv'), get = id => (kv.find(x => x.id === id) || {}).val;
   D.settings = Object.assign(defaultSettings(), get('settings'));
+  // Андрей подтвердил 28.12: 12,5 кг — на одну гантель; прежнее 'total' нельзя сохранять как настройку.
+  if (!D.settings.inclDbEachDec28) {
+    D.settings.wmode = Object.assign({}, D.settings.wmode, { incl_db: 'each' });
+    D.settings.inclDbEachDec28 = 1;
+    await dbPut('kv', { id: 'settings', val: D.settings });
+  }
   if (!D.settings.chestPressEachMode) {
     D.settings.wmode = Object.assign({}, D.settings.wmode, { chest_press: 'each' });
     D.settings.chestPressEachMode = 1;
@@ -250,6 +265,14 @@ async function dbLoad() {
     if (fixPlateCrunchWorkout(w)) {
       await dbPut('workouts', w);
       D.settings.fixPlateCrunchDec21 = 1;
+      await dbPut('kv', { id: 'settings', val: D.settings });
+    }
+  }
+  if (!D.settings.fixInclDbDec28) {
+    const w = (await dbAll('workouts')).find(x => x.id === 'my6m32mghu54');
+    if (fixInclineDumbbellDec28(w)) {
+      await dbPut('workouts', w);
+      D.settings.fixInclDbDec28 = 1;
       await dbPut('kv', { id: 'settings', val: D.settings });
     }
   }

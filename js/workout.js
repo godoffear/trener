@@ -11,7 +11,8 @@ const plateKg = (kg, ex) => { const step = plateStep(ex); return step == null ||
 const itemStep = it => plateStep(it.ex) ?? (it.plan.step != null ? it.plan.step : EX[it.ex].step);
 const workSets = it => (it.sets || []).filter(s => !s.warm);
 const e1rm = (kg, reps) => kg * (1 + reps / 30);
-const lastSession = ex => { const h = workingHistory(ex).filter(x => sameMode(x, ex)); return h.length ? h[h.length - 1] : null; };
+const matchedSets = (it, ex) => workSets(it).filter(s => setMode(s, ex) === modeOf(ex));
+const lastSession = ex => { const h = workingHistory(ex).filter(x => matchedSets(x.it, ex).length); return h.length ? h[h.length - 1] : null; };
 
 function setText(e, s) {
   const r = s.rir != null && e.type !== 'time' ? ` · з${s.rir}` : '';
@@ -56,14 +57,16 @@ function startWorkout(dayId, light) {
 function ensureEntry() {
   const w = D.active, it = curItem(), key = w.id + ':' + w.cur + ':' + it.ex;
   if (entry && entry.key === key) return;
-  const last = it.sets[it.sets.length - 1], prev = lastSession(it.ex);
-  const prevSet = prev ? workSets(prev.it)[it.sets.length] || workSets(prev.it).slice(-1)[0] : null;
+  const last = it.sets[it.sets.length - 1];
+  const prev = lastSession(it.ex), prevSets = prev ? matchedSets(prev.it, it.ex) : [];
+  const lastSet = last && (last.kg == null || setMode(last, it.ex) === modeOf(it.ex)) ? last : null;
+  const matchingPrevSet = prevSets[it.sets.length] || prevSets[prevSets.length - 1];
   const pr = progOf(it.ex, it.plan, w.light), rec = pr.kg != null ? pr.kg : null;
   entry = {
     key,
-    kg: last ? last.kg : rec != null ? rec : prevSet ? prevSet.kg : null,
-    reps: last ? last.reps : prevSet ? prevSet.reps : it.plan.lo,
-    sec: last ? last.sec : prevSet && prevSet.sec ? prevSet.sec : it.plan.lo,
+    kg: lastSet ? lastSet.kg : rec != null ? rec : matchingPrevSet ? matchingPrevSet.kg : null,
+    reps: lastSet ? lastSet.reps : matchingPrevSet ? matchingPrevSet.reps : it.plan.lo,
+    sec: lastSet ? lastSet.sec : matchingPrevSet && matchingPrevSet.sec ? matchingPrevSet.sec : it.plan.lo,
   };
   if (plateStep(it.ex) != null && entry.kg != null) entry.kg = plateKg(entry.kg, it.ex);
 }
@@ -98,7 +101,7 @@ function vWorkout() {
     ${sp ? `<div class="ss-banner"><b>СУПЕРСЕТ</b><span>${esc(EX[w.items[sp.main].ex].name)} ⇄ ${esc(EX[w.items[sp.ss].ex].name)}</span></div>` : ''}
     <div class="wo-name"><h2>${esc(e.name)}${it.orig ? ' <span class="tag">замена</span>' : ''}</h2></div>
     <div class="wo-target"><b>${repsLabel(Object.assign({ ex: it.ex }, it.plan))}</b>${pt.w ? `<span class="wt ${pr.kind === 'up' ? 'up' : ''}">${pt.w}</span>` : ''}${modeNote(it.ex)}</div>
-    ${prev ? `<div class="wo-prev">Прошлый раз: ${workSets(prev.it).map(s => setText(e, s)).join(' · ')}</div>` : (e.type === 'w' || e.type === 'assist') ? `<div class="wo-prev">Подбери ${e.type === 'assist' ? 'помощь' : 'вес'}: чтобы сделать повторы и остались 2–3 в запасе.</div>` : ''}
+    ${prev ? `<div class="wo-prev">Прошлый раз: ${matchedSets(prev.it, it.ex).map(s => setText(e, s)).join(' · ')}</div>` : (e.type === 'w' || e.type === 'assist') ? `<div class="wo-prev">Подбери ${e.type === 'assist' ? 'помощь' : 'вес'}: чтобы сделать повторы и остались 2–3 в запасе.</div>` : ''}
     ${pt.hint ? `<div class="prog ${pr.kind}">${esc(pt.hint)}</div>` : ''}
     ${prev && prev.it.note ? `<div class="wo-note">${esc(prev.it.note)}</div>` : ''}
     ${it.disc.length ? `<div class="warnbox">Дискомфорт: ${esc(it.disc.map(d => `${d.zone} ${d.lvl}/5`).join(', '))}. Прибавки не будет.</div>` : ''}`;
@@ -329,7 +332,7 @@ function findRecords(w) {
   const out = [];
   for (const it of w.items) {
     const e = EX[it.ex], sets = workSets(it); if (!sets.length) continue;
-    const prior = workingHistory(it.ex).filter(h => sameMode(h, it.ex)).flatMap(h => workSets(h.it)); // текущая ещё не в истории; старый кроссовер не сравниваем
+    const prior = workingHistory(it.ex).flatMap(h => matchedSets(h.it, it.ex)); // текущая ещё не в истории; старый кроссовер не сравниваем
     if (!prior.length) continue;
     let best, old, txt;
     if (e.type === 'w') { const f = s => e1rm(s.kg || 0, s.reps); best = sets.reduce((a, b) => f(b) > f(a) ? b : a); old = Math.max(...prior.map(f)); if (f(best) > old + 0.01) txt = setText(e, best); }
@@ -505,7 +508,8 @@ document.addEventListener('click', async ev => {
     }
     case 'wo-like': {
       const it = curItem(), prev = lastSession(it.ex); if (!prev) return;
-      const ps = workSets(prev.it), s = ps[workSets(it).length] || ps[ps.length - 1];
+      const ps = matchedSets(prev.it, it.ex);
+      const s = ps[workSets(it).length] || ps[ps.length - 1]; if (!s) return;
       Object.assign(entry, { kg: s.kg != null ? plateKg(s.kg, it.ex) : entry.kg, reps: s.reps || entry.reps, sec: s.sec || entry.sec });
       render(); break;
     }

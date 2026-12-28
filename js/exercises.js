@@ -27,7 +27,7 @@ const EX = {
     subs: ['incl_db', 'bench', 'incl_press_m'],
   },
   incl_db: {
-    name: 'Жим гантелей на наклонной скамье', img: 'Incline_Dumbbell_Press', group: 'chest', type: 'w', base: true, equip: 'dumbbell', stack: 'db', step: 2,
+    name: 'Жим гантелей на наклонной скамье', img: 'Incline_Dumbbell_Press', group: 'chest', type: 'w', base: true, equip: 'dumbbell', defWm: 'each', stack: 'db', step: 2,
     muscles: 'Верх груди, передняя дельта, трицепс',
     tech: ['Наклон скамьи 30°, не круче — иначе работают плечи', 'Лопатки сведены, гантели над плечами', 'Опускай до лёгкого растяжения груди, локти чуть ниже скамьи', 'Выжимай вверх по дуге, гантели не стукай'],
     key: ['Скамья 30°, лопатки сведены', 'Локти под ~45°, не шире плеч', 'Гантели сходятся над грудью, не над лицом'],
