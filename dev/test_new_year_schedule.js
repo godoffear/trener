@@ -22,8 +22,8 @@ function makeContext(date) {
   return ctx;
 }
 const expected = {
-  '2026-12-27':'rest','2026-12-28':'A','2026-12-29':'B','2026-12-30':'walk','2026-12-31':'C',
-  '2027-01-01':'rest','2027-01-02':'D','2027-01-03':'E',
+  '2026-12-27':'rest','2026-12-28':'A','2026-12-29':'B','2026-12-30':'C','2026-12-31':'D',
+  '2027-01-01':'rest','2027-01-02':'E','2027-01-03':'rest',
   '2027-01-04':'A','2027-01-05':'B','2027-01-06':'walk','2027-01-07':'C',
   '2027-01-08':'D','2027-01-09':'E','2027-01-10':'rest',
   '2026-12-14':'rest','2026-12-15':'A','2026-12-16':'B','2026-12-17':'C','2026-12-18':'D','2026-12-19':'E','2026-12-20':'rest'
@@ -33,12 +33,13 @@ for (const [date, plan] of Object.entries(expected)) {
   assert.equal(vm.runInContext('planOf(pk('+JSON.stringify(date)+'))',ctx),plan,date);
 }
 const week = vm.runInContext("vWeek(pk('2027-01-01'),pk('2026-12-29'))",ctx);
-for (const [date,dot] of [['2027-01-01',''],['2027-01-02','train'],['2027-01-03','train']]) {
+for (const [date,dot] of [['2026-12-30','train'],['2026-12-31','train'],['2027-01-01',''],['2027-01-02','train'],['2027-01-03','']]) {
   const row=week.split('data-k="'+date+'"')[1].split('</button>')[0];
   assert.ok(row.includes('<i class="'+dot+'">'),date);
 }
-assert.equal(vm.runInContext("dk(nextTraining(pk('2027-01-01')).d)",ctx),'2027-01-02');
-for(const date of ['2026-12-31','2027-01-01','2027-01-02','2027-01-03','2027-01-04','2027-01-08','2027-01-09']) {
+for (const [from,to] of [['2026-12-29','2026-12-30'],['2026-12-30','2026-12-31'],['2026-12-31','2027-01-02'],['2027-01-01','2027-01-02'],['2027-01-02','2027-01-04'],['2027-01-03','2027-01-04']]) assert.equal(vm.runInContext('dk(nextTraining(pk('+JSON.stringify(from)+')).d)',ctx),to,from);
+assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(Array.from({length:7},(_,i)=>planOf(addDays(pk('2026-12-28'),i))))",ctx)),['A','B','C','D','rest','E','rest']);
+for(const date of ['2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03','2027-01-04','2027-01-08','2027-01-09']) {
   const c=makeContext(date), p=expected[date];
   const before=vm.runInContext('JSON.stringify(D)',c), html=vm.runInContext('vToday()',c);
   assert.equal(vm.runInContext('JSON.stringify(D)',c),before,'view does not write storage');
@@ -50,4 +51,4 @@ for(const date of ['2026-12-31','2027-01-01','2027-01-02','2027-01-03','2027-01-
   assert.equal(vm.runInContext('JSON.stringify(D.active.items.map(x=>x.ex))',c),vm.runInContext('JSON.stringify(D.program.days[D.active.day].items.map(x=>x.ex))',c));
   assert.equal(vm.runInContext('JSON.stringify(D.program)',c),JSON.stringify(JSON.parse(before).program));
 }
-console.log('Holiday schedule: 22 dates, calendar dots, next workout, 7 day views, 6 starts; ordinary template unchanged.');
+console.log('Holiday schedule: 22 dates, calendar dots, 6 next-workout checks, 8 day views, 6 starts; ordinary template unchanged.');
