@@ -3,8 +3,10 @@
 // закрыл приложение посреди тренировки, открыл — продолжаешь с того же места.
 let entry = null, restTimer = 0, wakeLock = null, checkSt = null;
 const saveActive = () => saveKV('active');
-let noteT = 0;
 const curItem = () => D.active.items[D.active.cur];
+function workoutDiagSaved(p,...keys){
+  if(typeof diagHit==='function'&&p&&typeof p.then==='function')p.then(()=>keys.forEach(k=>diagHit(k)),()=>diagHit('error'));
+}
 const plateMount = ex => EX[ex].plate;
 const plateStep = ex => { const m = plateMount(ex); return !m ? null : m === 'single' ? 2.5 : EX[ex].equip === 'barbell' ? 5 : modeOf(ex) === 'each' ? 2.5 : 5; };
 const plateKg = (kg, ex) => { const step = plateStep(ex); return step == null || kg == null ? kg : Math.max(0, Math.floor(kg / step + 1e-9) * step); };
@@ -43,14 +45,14 @@ function sheetCheck(dayId) {
 
 function startWorkout(dayId, light) {
   const now = new Date(), dl = weekMode(now);
-  const items = dayItems(dayId, dl, now).map(x => ({
+  const items = dayItems(dayId, dl, now).map((x,index) => ({
     ex: x.ex, plan: { sets: light ? Math.max(1, x.sets - 1) : x.sets, lo: x.lo, hi: x.hi, rest: x.rest, step: x.step, dl: dl || undefined, firstKg: x.firstKg, noUp: x.noUp },
-    sets: [], warm: false, note: '', disc: [], ss: !!x.ss, ...(x.oncePair ? { oncePair: x.oncePair } : {}),
+    sets: [], warm: false, note: '', disc: [], ss: !!x.ss, noteRef:'i'+index, ...(x.oncePair ? { oncePair: x.oncePair } : {}),
   }));
   D.active = { id: uid(), date: dk(now), day: dayId, start: Date.now(), check: checkSt ? { sleep: checkSt.sleep, energy: checkSt.energy, sore: checkSt.sore } : null,
     light: !!light, deload: dl || undefined, cur: 0, items, restUntil: 0 };
   checkSt = null; entry = null;
-  saveActive(); closeSheet(); tab = 'workout'; render(); scrollTo(0, 0);
+  workoutDiagSaved(saveActive(),'start'); closeSheet(); tab = 'workout'; render(); scrollTo(0, 0);
 }
 
 // ───── Экран упражнения ─────
@@ -84,6 +86,29 @@ function plates(kg, ex = 'bench') {
   return `${paired ? 'на сторону ' : 'на рычаг '}${out.map(fmt).join(' + ')}${r > 0.01 ? ' (не собрать точно)' : ''} · ${EX[ex].equip === 'barbell' ? 'гриф' : 'вес тренажёра'} не учтён`;
 }
 
+function compactSetRows(w,it,e) {
+  const limit=Math.max(it.plan.sets,it.sets.length,it.sets.length+Number(!!it.extra)),rows=[];
+  for(let i=0;i<limit;i++){
+    const set=it.sets[i],next=i===it.sets.length;
+    const anchor=(set||next)?noteAnchor(w,w.cur,i):null,marked=anchor&&hasSavedNote(anchor.id,it.ex);
+    let primary='—',secondary='Не записан';
+    if(set){
+      primary=e.type==='time'?fmt(set.sec)+' с':e.type==='bw'?fmt(set.reps)+' раз':fmt(set.kg)+' кг';
+      secondary=(e.type==='w'||e.type==='assist')?fmt(set.reps)+' повторов':e.type==='time'?'Время':'Повторы';
+      if(e.type==='assist'){primary='Помощь '+primary;}else if(e.type==='w'&&setMode(set,it.ex)==='each')secondary+=' · '+(e.equip==='dumbbell'?'на гантель':'на сторону');
+    }
+    rows.push(`<div class="ux-set-row${next?' next':''}${set?' recorded':''}"><b>${i+1}</b><div class="ux-set-values"><b>${esc(primary)}</b><span>${esc(secondary)}</span></div>
+      <button class="ux-icon${marked?' marked':''}" aria-label="Заметка к подходу ${i+1}" ${set||next?`data-a="note-active" data-i="${i}"`:'disabled'}>✎</button>
+      ${set?`<button class="ux-icon ux-check${set.feel?' rated':''}" data-a="wo-set" data-i="${i}" aria-label="Редактировать подход ${i+1}">${set.feel?'✓':'◉'}</button>`:`<span class="ux-check ux-inactive" aria-label="Подход ${i+1} не записан">○</span>`}</div>`);
+  }
+  return `<div class="ux-set-heading"><h3>Подходы</h3><button class="setup-link" data-a="note-active">✎ Заметки</button></div><div class="ux-set-list">${rows.join('')}</div>`;
+}
+function restCard(w,it,compact=false){
+  const running=w.restUntil>Date.now();
+  if(!running)return compact?'<div class="ux-rest-idle">Отдых · готов к следующему подходу</div>':'';
+  return `<div class="rest${compact?' ux-rest-inline':''}" id="rest"><div><span class="muted small">${it.oncePair?'Отдых после пары':'Отдых'}</span><b class="num" id="rest-t">${mmss(w.restUntil-Date.now())}</b></div>
+    <button class="btn" data-a="wo-rest-add">+30 с</button><button class="btn" data-a="wo-rest-skip">Закончить отдых</button></div>`;
+}
 function vWorkout() {
   const w = D.active; if (!w) { tab = 'today'; return vToday(); }
   const it = curItem(), e = EX[it.ex], n = w.items.length, day = D.program.days[w.day];
@@ -91,22 +116,23 @@ function vWorkout() {
   const done = workSets(it).length, need = it.plan.sets;
   const prev = lastSession(it.ex), pr = progOf(it.ex, it.plan, w.light), pt = progText(pr, e);
   let h = `<div class="wo-top"><button class="ibtn" data-a="wo-back" aria-label="Выйти на главную">‹</button>
-    <div class="wo-title"><b class="num">${w.cur + 1} / ${n}</b><span>${esc(day ? day.name : '')}${w.deload ? (w.deload === 'cb' ? ' · после перерыва' : ' · разгрузка') : ''}${w.light ? ' · облегчённо' : ''}</span></div>
+    <div class="wo-title"><b class="num">${w.cur + 1} / ${n}</b><span title="${esc(day?day.name:'Тренировка')}">${esc(day?(uxNew()?day.name.split(/[:,]/)[0]:day.name):'Тренировка')}${w.deload ? (w.deload === 'cb' ? ' · после перерыва' : ' · разгрузка') : ''}${w.light ? ' · облегчённо' : ''}</span></div>
     <div class="wo-clock num" id="wo-clock" aria-label="Время тренировки">${clockText()}</div>
     <button class="btn small-btn" data-a="wo-finish">Завершить</button></div>
     <div class="wo-dots">${w.items.map((x, i) => `<button data-a="wo-go" data-i="${i}" class="${i === w.cur ? 'on' : ''}${(x.extra ? workSets(x).length : workSets(x).length >= x.plan.sets) ? ' done' : ''}" aria-label="Упражнение ${i + 1}"${i === w.cur ? ' aria-current="step"' : ''}>${i + 1}</button>`).join('')}</div>`;
 
-  const sp = ssPair(w.cur);
+  const sp = ssPair(w.cur), pair = plannedPairs(w.items)[w.cur];
   h += `<div class="card wo">
-    ${sp ? `<div class="ss-banner"><b>СУПЕРСЕТ${it.oncePair ? ' ' + it.oncePair : ''}</b><span>${esc(EX[w.items[sp.main].ex].name)} ⇄ ${esc(EX[w.items[sp.ss].ex].name)}</span></div>` : ''}
+    ${sp ? `<div class="ss-banner"><b>СУПЕРСЕТ ${pair?.number||it.oncePair||''}${uxNew()?` · РАУНД ${Math.min(Math.max(w.items[sp.main].plan.sets,w.items[sp.ss].plan.sets),Math.min(workSets(w.items[sp.main]).length,workSets(w.items[sp.ss]).length)+1)}/${Math.max(w.items[sp.main].plan.sets,w.items[sp.ss].plan.sets)}`:''}</b><span>${uxNew()?`Следом — ${esc(EX[w.items[w.cur===sp.main?sp.ss:sp.main].ex].name)}`:`${esc(EX[w.items[sp.main].ex].name)} ⇄ ${esc(EX[w.items[sp.ss].ex].name)}`}</span></div>` : ''}
     <div class="wo-name"><h2>${esc(e.name)}${it.orig ? ' <span class="tag">замена</span>' : ''}</h2></div>
+    ${uxNew()?setupHTML(e):''}
     <div class="wo-target"><b>${repsLabel(Object.assign({ ex: it.ex }, it.plan))}</b>${pt.w ? `<span class="wt ${pr.kind === 'up' ? 'up' : ''}">${pt.w}</span>` : ''}${modeNote(it.ex)}</div>
     ${prev ? `<div class="wo-prev">Прошлый раз: ${matchedSets(prev.it, it.ex).map(s => setText(e, s)).join(' · ')}</div>` : (e.type === 'w' || e.type === 'assist') ? `<div class="wo-prev">Подбери ${e.type === 'assist' ? 'помощь' : 'вес'}: чтобы сделать повторы и остались 2–3 в запасе.</div>` : ''}
     ${pt.hint ? `<div class="prog ${pr.kind}">${esc(pt.hint)}</div>` : ''}
-    ${prev && prev.it.note ? `<div class="wo-note">${esc(prev.it.note)}</div>` : ''}
+    ${(()=>{const n=noteHistory(it.ex).find(n=>n.scope==='exercise');return n?`<div class="wo-note">${esc(n.text)}</div>`:''})()}
     ${it.disc.length ? `<div class="warnbox">Дискомфорт: ${esc(it.disc.map(d => `${d.zone} ${d.lvl}/5`).join(', '))}. Прибавки не будет.</div>` : ''}`;
   const pending = it.sets.findIndex(s => !s.warm && !s.feel);
-  if (it.sets.length) h += `<div class="sets">${it.sets.map((s, i) => `<button class="setchip${s.feel ? ' f' + s.feel : ''}" data-a="wo-set" data-i="${i}"><b>${i + 1}</b>${setText(e, s)}</button>`).join('')}</div>`;
+  if(!uxNew() && it.sets.length) h += `<div class="sets">${it.sets.map((s, i) => `<button class="setchip${s.feel ? ' f' + s.feel : ''}" data-a="wo-set" data-i="${i}"><b>${i + 1}</b>${setText(e, s)}</button>`).join('')}</div>`;
   if (pending >= 0) h += `<div class="rate-in"><span>Как прошёл подход ${pending + 1}?</span><div><button data-a="wo-rate" data-i="${pending}" data-v="1" class="f1">Легко</button><button data-a="wo-rate" data-i="${pending}" data-v="2" class="f2">Нормально</button><button data-a="wo-rate" data-i="${pending}" data-v="3" class="f3">Тяжело</button></div></div>`;
 
   // Ввод подхода
@@ -130,8 +156,9 @@ function vWorkout() {
   if (plateMount(it.ex) && entry.kg) h += `<p class="note" style="margin:-6px 0 10px">${plates(entry.kg, it.ex)}</p>`;
   const voice = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.SpeechRecognition;
   h += `<button class="btn ${e.type === 'time' ? '' : 'main'}" data-a="wo-log">${it.ex === 'side_plank' ? (it.pendingSide != null ? 'Записать вторую сторону вручную' : 'Записать первую сторону вручную') : `Записать подход${e.type === 'time' ? ' вручную' : ''}`}</button>
-    <div class="entry-links">${prev ? '<button data-a="wo-like">Как в прошлый раз</button>' : ''}${voice ? '<button data-a="wo-voice" id="voice-btn">Голосом</button>' : ''}</div>`;
+    <div class="entry-links"><button data-a="note-active" data-i="${it.sets.length}">Заметка к подходу</button>${prev ? '<button data-a="wo-like">Как в прошлый раз</button>' : ''}${voice ? '<button data-a="wo-voice" id="voice-btn">Голосом</button>' : ''}</div>`;
   h += `</div>`;
+  if(uxNew())h+=compactSetRows(w,it,e)+`<div class="ux-rest-slot">${restCard(w,it,true)}</div>`;
 
   // Всё второстепенное — под спойлерами
   h += `<details class="spoil wo-sp" data-k="wo-how"${spoilOpen('wo-how')}><summary>Как делать</summary>
@@ -139,7 +166,7 @@ function vWorkout() {
     ${photosHTML(e, true)}
     <button class="btn ghost" data-a="tech" data-ex="${it.ex}" style="margin:8px 0 4px">Подробная техника</button></details>`;
   h += `<details class="spoil wo-sp" data-k="wo-more"${spoilOpen('wo-more')}><summary>Ещё</summary>
-    <textarea class="inp note-inp" id="n-text" rows="2" maxlength="300" placeholder="Комментарий: сиденье на 4, хват уже… Покажется в следующий раз">${esc(it.note || '')}</textarea>
+    <button class="btn ghost ux-notes-open" data-a="note-active">Заметки и история упражнения ›</button>
     ${e.type === 'w' ? `<p class="muted small" style="margin:0 0 10px">Нет такого веса? Возьми ближайший: меньше — сделай побольше повторов, больше — поменьше (но не меньше ${it.plan.lo}). Впиши тот вес, что взял, — дальше приложение считает от него.</p>` : ''}
     ${e.base && e.type === 'w' ? (it.warm ? `<button class="warm on" data-a="wo-warm">✓ разминка сделана</button>` : `<button class="warm" data-a="wo-warm"><i></i>Разминка: ${e.equip === 'barbell' ? 'пустой гриф' : 'лёгкий вес'} × 10–12</button>`) : ''}
     ${e.type === 'w' && e.equip !== 'barbell' ? `<div class="wmode"><button class="chip${md === 'total' ? ' on' : ''}" data-a="wo-wmode" data-v="total">${e.equip === 'dumbbell' ? 'Вес обеих вместе' : 'Общий вес'}</button><button class="chip${md === 'each' ? ' on' : ''}" data-a="wo-wmode" data-v="each">${e.equip === 'dumbbell' ? 'Вес одной гантели' : 'Вес на сторону'}</button></div>` : ''}
@@ -149,9 +176,7 @@ function vWorkout() {
     ${w.items[w.cur + 1] && w.items[w.cur + 1].ss ? `<button class="btn ghost" data-a="wo-go" data-i="${w.cur + 1}">Суперсет: ${esc(EX[w.items[w.cur + 1].ex].name)} ›</button>` : ''}`;
   const last = w.cur === n - 1;
   h += `<button class="btn ${done >= need ? 'main' : 'ghost'}" style="margin-top:8px" data-a="${last ? 'wo-finish' : 'wo-next'}">${last ? 'Завершить тренировку' : 'Следующее упражнение →'}</button></div>`;
-  const resting = w.restUntil > Date.now();
-  if (resting) h += `<div class="rest" id="rest"><div><span class="muted small">Отдых</span><b class="num" id="rest-t">${mmss(w.restUntil - Date.now())}</b></div>
-    <button class="btn" data-a="wo-rest-add">+30 с</button><button class="btn" data-a="wo-rest-skip">Закончить отдых</button></div>`;
+  if(!uxNew())h+=restCard(w,it);
   return h;
 }
 const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
@@ -222,7 +247,7 @@ function tick() {
     const left = w.restUntil - now, el = $('#rest-t');
     if (left <= 0) {
       w.restUntil = 0; saveActive(); alarm();
-      if (tab === 'workout') { const r = $('#rest'); if (r) r.remove(); }
+      if (tab === 'workout') { const r = $('#rest'); if (r) {if(typeof uxNew==='function'&&uxNew()){const slot=r.closest('.ux-rest-slot');if(slot)slot.innerHTML=restCard(w,curItem(),true);else r.remove();}else r.remove();} }
       toast('Отдых закончился — следующий подход');
     } else {
       if (el) el.textContent = mmss(left);
@@ -306,6 +331,9 @@ function logSet(fromHold) {
         return toast(`Этот вес не собрать: доступны ${fmt(plateKg(entry.kg, it.ex))} или ${fmt(plateKg(entry.kg, it.ex) + step)} кг`);
       s.kg = entry.kg; if (e.type === 'w') s.wm = modeOf(it.ex); }
   }
+  if(typeof stabilizeNoteRefs==='function'){
+    stabilizeNoteRefs(w);s.noteRef=noteSetRef(w,w.cur,it.sets.length);it.pendingNoteRef='s-'+noteRef();
+  }
   it.sets.push(s);
   const pair = it.oncePair && ssPair(w.cur);
   if (pair && w.items[pair.main].oncePair === it.oncePair && w.items[pair.ss].oncePair === it.oncePair) {
@@ -315,7 +343,7 @@ function logSet(fromHold) {
     w.restUntil = nextIsOther ? 0 : Date.now() + Math.max(it.plan.rest, other.plan.rest) * 1000;
     lastPip = 0;
   } else if (!it.ss) { w.restUntil = Date.now() + it.plan.rest * 1000; lastPip = 0; }
-  saveActive(); render(); restLoop();
+  workoutDiagSaved(saveActive(),'set',...(w.restUntil>Date.now()?['rest']:[])); render(); restLoop();
 }
 
 // После оценки последнего подхода предлагаем завершить; без явного выбора тренировку не закрываем.
@@ -361,11 +389,17 @@ async function finishWorkout(skipAsk) {
   // Забыл нажать «Завершить»: если после последнего действия прошло больше 10 минут, тренировка закончилась тогда
   const idleTail = Date.now() - lastAct(w) > IDLE_MS;
   const end = w.pauseAt || (idleTail ? lastAct(w) + 60000 : Date.now());
+  if(typeof stabilizeNoteRefs==='function')stabilizeNoteRefs(w);
+  const included=w.items.filter(it=>it.sets.length||it.warm);
   const rec = { id: w.id, date: w.date, day: w.day, start: w.start, end, paused: w.paused || 0, check: w.check, light: w.light, deload: w.deload, done: true,
-    items: w.items.filter(it => it.sets.length || it.warm).map(it => ({ ex: it.ex, orig: it.orig || null, plan: it.plan, warm: it.warm, sets: it.sets, note: it.note, disc: it.disc, extra: it.extra || undefined })) };
+    items: included.map(it => {
+      const i=w.items.indexOf(it), paired=it.ss&&i>0&&included.includes(w.items[i-1])&&!w.items[i-1].ss;
+      return {ex:it.ex,orig:it.orig||null,plan:it.plan,warm:it.warm,sets:it.sets,note:it.note,disc:it.disc,extra:it.extra||undefined,
+        ...(it.noteRef?{noteRef:it.noteRef}:{}),...(paired?{ss:true}:{}),...(paired&&it.oncePair?{oncePair:it.oncePair}:{})};
+    }) };
   rec.records = findRecords(rec);
   D.workouts.push(rec); await dbPut('workouts', rec);
-  D.active = null; await saveActive();
+  D.active = null; await saveActive(); if(typeof diagHit==='function')diagHit('finish');
   clearInterval(restTimer); tab = 'today'; selDay = null; render(); keepAwake();
   sheetSummary(rec);
 }
@@ -408,6 +442,7 @@ function sheetSet(i) {
     ${e.type === 'time' ? f('s-sec', 'Секунд', s.sec, 'numeric') : `<div class="row2">${e.type !== 'bw' ? f('s-kg', e.type === 'assist' ? 'Помощь, кг' : 'Кг', s.kg, 'decimal') : ''}${f('s-reps', 'Повторы', s.reps, 'numeric')}</div>`}
     <div class="rate-in"><span>Ощущение после подхода</span><div>${['Легко', 'Нормально', 'Тяжело'].map((label, k) => `<button type="button" class="f${k + 1}${s.feel === k + 1 ? ' selected' : ''}" data-a="wo-set-rate" data-i="${i}" data-v="${k + 1}">${label}</button>`).join('')}</div></div>
     <button class="btn main" data-a="wo-set-save" data-i="${i}">Сохранить</button>
+    <button class="btn ghost ux-notes-open" data-a="note-active" data-i="${i}">Заметка к подходу ›</button>
     <button class="btn ghost danger" style="margin-top:8px" data-a="wo-set-del" data-i="${i}">Удалить подход</button>`);
 }
 function swapChoices(ex) {
@@ -546,7 +581,7 @@ document.addEventListener('click', async ev => {
       if (wasUnrated && s.feel) afterRating(w, i); else render();
       break;
     }
-    case 'wo-set-del': curItem().sets.splice(+ds.i, 1); saveActive(); entry = null; closeSheet(); render(); break;
+    case 'wo-set-del': if(typeof stabilizeNoteRefs==='function')stabilizeNoteRefs(w);curItem().sets.splice(+ds.i, 1); saveActive(); entry = null; closeSheet(); render(); break;
     case 'wo-extra': {
       readEntry(); closeSheet();
       let xi = w.items.findIndex(x => x.extra);
@@ -564,7 +599,8 @@ document.addEventListener('click', async ev => {
       const it = curItem();
       if (it.sets.length && !confirm('Записанные подходы этого упражнения сбросятся. Заменить?')) return;
       const was = it.orig || it.ex;
-      it.orig = it.orig || it.ex; it.ex = ds.ex; it.sets = []; delete it.pendingSide; it.warm = false; delete it.plan.step;
+      if(typeof stabilizeNoteRefs==='function'){stabilizeNoteRefs(w);it.noteRef='i-'+noteRef();delete it.pendingNoteRef;}
+      it.orig = it.orig || it.ex; it.ex = ds.ex; it.sets = []; it.note=''; delete it.pendingSide; it.warm = false; delete it.plan.step;
       if (EX[ds.ex].type === 'time' && EX[it.orig].type !== 'time') { it.plan.lo = 30; it.plan.hi = 45; }
       if (EX[ds.ex].type !== 'time' && EX[it.orig].type === 'time') { it.plan.lo = 10; it.plan.hi = 15; }
       entry = null; saveActive(); render();
@@ -586,14 +622,16 @@ document.addEventListener('click', async ev => {
       const it = curItem(), from = it.orig || it.ex;
       for (const d of Object.values(D.program.days)) for (const x of d.items) if (x.ex === from) { x.ex = ds.ex; delete x.step; }
       await saveKV('program');
-      it.orig = it.orig || it.ex; it.ex = ds.ex; if (!it.sets.length) entry = null;
+      if(typeof stabilizeNoteRefs==='function'){stabilizeNoteRefs(w);it.noteRef='i-'+noteRef();delete it.pendingNoteRef;}
+      it.orig = it.orig || it.ex; it.ex = ds.ex; it.note=''; if (!it.sets.length) entry = null;
       saveActive(); closeSheet(); render(); toast('Заменил в программе'); break;
     }
   }
 });
 document.addEventListener('input', ev => {
-  if (D.active && /^(e-|n-text)/.test(ev.target.id)) touch();
-  if (ev.target.id === 'n-text' && D.active) { curItem().note = ev.target.value.trim(); clearTimeout(noteT); noteT = setTimeout(saveActive, 400); } if (entry && /^e-/.test(ev.target.id)) entry[ev.target.id.slice(2)] = num(ev.target.value); });
+  if (D.active && /^e-/.test(ev.target.id)) touch();
+  if (entry && /^e-/.test(ev.target.id)) entry[ev.target.id.slice(2)] = num(ev.target.value);
+});
 
 // ───── Голосовой ввод: «80 на 8», «восемьдесят на восемь», «12 повторов», «40 секунд» ─────
 const WORDS = { ноль: 0, один: 1, одна: 1, два: 2, две: 2, три: 3, четыре: 4, пять: 5, шесть: 6, семь: 7, восемь: 8, девять: 9, десять: 10, одиннадцать: 11, двенадцать: 12, тринадцать: 13, четырнадцать: 14, пятнадцать: 15, шестнадцать: 16, семнадцать: 17, восемнадцать: 18, девятнадцать: 19, двадцать: 20, тридцать: 30, сорок: 40, пятьдесят: 50, шестьдесят: 60, семьдесят: 70, восемьдесят: 80, девяносто: 90, сто: 100 };

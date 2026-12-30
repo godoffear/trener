@@ -33,8 +33,8 @@ for(const d of ['A','B','C','E'])assert.deepEqual(json("dayItems('"+d+"',null,pk
 assert.equal(ev('JSON.stringify(D.program)'),snapshot);
 let html=ev('vToday()');
 assert.equal([...html.matchAll(/class="once-ss-label">Суперсет [1-4]/g)].length,4);
-ev("selDay='2027-01-08'");assert.doesNotMatch(ev('vToday()'),/once-ss-label/);
-ev("selDay='2026-12-30'");assert.doesNotMatch(ev('vToday()'),/once-ss-label/);
+ev("selDay='2027-01-08'");assert.equal([...ev('vToday()').matchAll(/class="once-ss-label">Суперсет /g)].length,1,'ordinary D shows only pre-existing abs pair');
+ev("selDay='2026-12-30'");assert.equal([...ev('vToday()').matchAll(/class="once-ss-label">Суперсет /g)].length,1,'C shows only pre-existing pair');
 ev("selDay=null;D.program.days.D.items[0].sets=4");assert.equal(json("dayItems('D',null,pk('2026-12-31'))")[0].sets,4);
 assert.equal(ev("dayItems('D',null,pk('2026-12-31')).some(x=>x.oncePair)"),false,'custom unequal pair counts not mutated');
 ev('D.program=defaultProgram();startWorkout("D",false);sheetOpen=false;tab="workout"');
@@ -61,5 +61,5 @@ assert.equal(ev('D.active.items.every(x=>workSets(x).length===x.plan.sets)'),tru
 assert.equal(ev('JSON.stringify(D.program)'),snapshot);
 assert.match(c.lastSheet,/Тренировка выполнена/);
 assert.equal(ev('D.workouts.length'),0,'workout remains active until explicit finish');
-console.log('ONE_DAY_SUPERSETS_PASS: 28/28 sets, 4 pairs, complete stored plan/weights unchanged, 7 other dates, other 4 days, UI markers only 31.12, custom fallback, resume, exact rest timer, finish gate');
+console.log('ONE_DAY_SUPERSETS_PASS: 28/28 sets, 4 pairs, complete stored plan/weights unchanged, 7 other dates, other 4 days, three new pairs only 31.12, old pair labels elsewhere, custom fallback, resume, exact rest timer, finish gate');
 console.log('Actual estimate ≈',ev("dayMinutes({items:dayItems('D',null,pk('2026-12-31'))})"),'minutes; baseline displayed estimate ≈',ev("dayMinutes(D.program.days.D)"),'minutes (legacy omits core second working time)');

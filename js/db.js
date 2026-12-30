@@ -36,12 +36,13 @@ function defaultSettings() {
     sound: 'bell',         // звук конца отдыха (js/sounds.js)
     soundVol: 2,           // 1 тихо, 2 средне, 3 громко
     pips: true,            // писк за 3-2-1 с до конца отдыха
+    uiLayout: 'classic',   // только отображение; все данные общие для обоих интерфейсов
     wmode: {},             // как считается вес упражнения: { id: 'total' | 'each' } (по умолчанию гантели — 'each', остальное — 'total')
   };
 }
 
 // D — всё в памяти. Новые поля добавляй в defaultSettings, старые не переименовывай.
-const D = { settings: null, program: null, active: null, insights: null, workouts: [], walks: [], body: [], hlog: {} };
+const D = { settings: null, program: null, active: null, insights: null, workouts: [], walks: [], body: [], hlog: {}, noteRecords: [] };
 
 // Одноразовая точечная коррекция фактической тренировки; программу будущих дней не меняем.
 function fixInclineWorkout(w) {
@@ -233,6 +234,7 @@ async function dbLoad() {
   D.active = get('active') || null;
   D.insights = get('insights') || { weekly: [], plateaus: [] };
   D.hlog = get('hlog') || {};
+  D.noteRecords = normalizeNoteRecords(get('noteRecords'));
   // 22.0: тренировка 30.10 — приседания, записанные как гоблет-присед, на самом деле были в рычажном тренажёре
   // 32.0: жим плеч 05.11 делался в рычажном тренажёре с блинами, вес вписан на одну сторону (раньше писался как «общий»). Октябрьские записи не трогаем
   if (!D.settings.fix32) {
@@ -279,6 +281,15 @@ async function dbLoad() {
   D.workouts = (await dbAll('workouts')).sort((a, b) => a.date < b.date ? -1 : 1);
   D.walks = (await dbAll('walks')).sort((a, b) => a.date < b.date ? -1 : 1);
   D.body = (await dbAll('body')).sort((a, b) => a.date < b.date ? -1 : 1);
+  // Legacy notes copied additively to a separate history without touching workout rows.
+  const existing=new Set(D.noteRecords.map(n=>n.id)), migrated=[];
+  for(const w of [...D.workouts,...(D.active?[D.active]:[])])for(let i=0;i<(w.items||[]).length;i++){
+    const it=w.items[i];if(!Object.prototype.hasOwnProperty.call(EX,it.ex))continue;
+    const add=(text,j)=>{if(typeof text!=='string'||!text.trim())return;const a=noteAnchor(w,i,j);if(!a||existing.has(a.id))return;
+      const {itemRef,setRef,...n}=a;existing.add(n.id);migrated.push({...n,text,updated:w.end||w.start||0})};
+    add(it.note,null);(it.sets||[]).forEach((set,j)=>add(set.note,j));
+  }
+  if(migrated.length){D.noteRecords=normalizeNoteRecords([...D.noteRecords,...migrated]);await dbPut('kv',{id:'noteRecords',val:D.noteRecords})}
 }
 const saveKV = id => dbPut('kv', { id, val: D[id] });
 
@@ -289,12 +300,12 @@ async function dbExport() {
   for (const b of D.body) body.push(Object.assign({}, b, { photo: b.photo ? await blobToData(b.photo) : null }));
   return { app: 'trener', v: 1, at: new Date().toISOString(), exportedAt: new Date().toISOString(), apkVersion: typeof APP_VERSION === 'string' ? APP_VERSION : null,
     settings: D.settings, program: D.program, active: D.active, insights: D.insights,
-    workouts: D.workouts, walks: D.walks, body, hlog: D.hlog };
+    workouts: D.workouts, walks: D.walks, body, hlog: D.hlog, noteRecords: normalizeNoteRecords(D.noteRecords) };
 }
 async function dbImport(o) {
   if (!o || o.app !== 'trener') throw new Error('Это не файл бэкапа «Тренера»');
   for (const s of STORES) await dbClear(s);
-  for (const k of ['settings', 'program', 'active', 'insights', 'hlog']) if (o[k]) await dbPut('kv', { id: k, val: o[k] });
+  for (const k of ['settings', 'program', 'active', 'insights', 'hlog', 'noteRecords']) if (o[k]) await dbPut('kv', { id: k, val: o[k] });
   for (const w of o.workouts || []) await dbPut('workouts', w);
   for (const w of o.walks || []) await dbPut('walks', w);
   for (const b of o.body || []) {
@@ -302,4 +313,134 @@ async function dbImport(o) {
     await dbPut('body', Object.assign({}, b, { photo }));
   }
   await dbLoad();
+}
+
+// ───── Заметки 64.0 ─────
+// Старые note в упражнениях/подходах читаются без переписывания журнала.
+// Отдельный KV-слой содержит новые тексты и правки старых (включая пустую правку).
+// В полной резервной копии сохраняются; локальная диагностика сюда не входит.
+const NOTE_MAX = 1000;
+const noteRef = () => typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() :
+  Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
+const noteDate = () => {const a=new Date();return a.getFullYear()+'-'+String(a.getMonth()+1).padStart(2,'0')+'-'+String(a.getDate()).padStart(2,'0')};
+function normalizeNoteRecords(rows) {
+  const out = new Map();
+  for (const x of Array.isArray(rows) ? rows : []) {
+    if (!x || typeof x.id!=='string' || !x.id || x.id.length>500 || !Object.prototype.hasOwnProperty.call(EX,x.ex) ||
+        !['exercise','set'].includes(x.scope) || !/^\d{4}-\d{2}-\d{2}$/.test(x.date||'') || typeof x.text!=='string') continue;
+    const n = {id:x.id, ex:x.ex, scope:x.scope, date:x.date, text:x.text.slice(0,NOTE_MAX),
+      updated:Number.isFinite(x.updated)?x.updated:0};
+    if(x.scope==='set'&&Number.isInteger(x.ordinal)&&x.ordinal>0) n.ordinal=x.ordinal;
+    out.set(x.id,n);
+  }
+  return [...out.values()];
+}
+function noteItemRef(w,i) {return w.items[i].noteRef || 'legacy-i'+i}
+function noteSetRef(w,i,j) {
+  const it=w.items[i], s=it.sets[j];
+  return s ? (s.noteRef || 'legacy-s'+j+'-'+(s.t||0)) : (it.pendingNoteRef || 'next-'+(j?noteSetRef(w,i,j-1):'first'));
+}
+function noteAnchor(w,i,j, pendingRef) {
+  const it=w?.items?.[i]; if(!it||typeof w.id!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(w.date||'')||!Object.prototype.hasOwnProperty.call(EX,it.ex)) return null;
+  if(j!=null&&(!Number.isInteger(j)||j<0||j>it.sets.length))return null;
+  const iRef=noteItemRef(w,i), sRef=j==null?null:(pendingRef || noteSetRef(w,i,j));
+  return {id:'w:'+encodeURIComponent(w.id)+':'+encodeURIComponent(iRef)+(sRef==null?'':':s:'+encodeURIComponent(sRef)),
+    ex:it.ex,scope:j==null?'exercise':'set',date:w.date,ordinal:j==null?undefined:j+1,itemRef:iRef,setRef:sRef};
+}
+function stabilizeNoteRefs(w) {
+  if(!w?.items)return;
+  w.items.forEach((it,i)=>{if(!it.noteRef)it.noteRef=noteItemRef(w,i);
+    (it.sets||[]).forEach((s,j)=>{if(!s.noteRef)s.noteRef=noteSetRef(w,i,j)})});
+}
+function noteHistory(ex) {
+  const all=new Map();
+  for(const w of [...(D.workouts||[]),...(D.active?[D.active]:[])]) {
+    if(!w?.items)continue;
+    w.items.forEach((it,i)=>{
+      if(it.ex!==ex)return;
+      const put=(text,j)=>{if(typeof text==='string'&&text.trim()) {
+        const n=noteAnchor(w,i,j);if(n) {const {itemRef,setRef,...r}=n;all.set(r.id,{...r,text,updated:w.end||w.start||0})}
+      }};
+      put(it.note,null);(it.sets||[]).forEach((s,j)=>put(s.note,j));
+    });
+  }
+  for(const n of normalizeNoteRecords(D.noteRecords))if(n.ex===ex)all.set(n.id,n);
+  return [...all.values()].filter(n=>n.text.trim()).sort((a,b)=>b.date.localeCompare(a.date)||b.updated-a.updated||a.id.localeCompare(b.id));
+}
+function noteText(id,ex) {
+  const saved=normalizeNoteRecords(D.noteRecords).find(n=>n.id===id);
+  if(saved)return saved.text;
+  return noteHistory(ex).find(n=>n.id===id)?.text||'';
+}
+function hasSavedNote(id,ex) {return !!noteText(id,ex).trim()}
+// Только после завершения IDB-транзакции сообщаем «Сохранено». При отказе не меняем D.
+function putNotesTransaction(rows) {
+  return new Promise((resolve,reject)=>{
+    try {
+      const t=idb.transaction('kv','readwrite'), st=t.objectStore('kv');
+      t.oncomplete=()=>resolve();t.onabort=t.onerror=()=>reject(new Error('Не удалось записать заметку'));
+      st.put({id:'noteRecords',val:rows});
+    }catch(e){reject(e)}
+  });
+}
+let noteSaveInFlight=false;
+async function persistNote(target, text) {
+  if(noteSaveInFlight)throw new Error('Сохранение уже идёт');
+  if(!target||typeof target.id!=='string'||typeof text!=='string'||text.length>NOTE_MAX)throw new Error('Проверь заметку');
+  noteSaveInFlight=true;
+  try {
+    const n={id:target.id,ex:target.ex,scope:target.scope,date:target.date,text:text.trim(),updated:Date.now(),...(target.ordinal?{ordinal:target.ordinal}:{})};
+    const rows=normalizeNoteRecords([...normalizeNoteRecords(D.noteRecords).filter(x=>x.id!==n.id),n]);
+    if(!rows.some(x=>x.id===n.id))throw new Error('Некорректная заметка');
+    // Проверяем стабильную привязку к текущему снимку; запись не заменяет сам снимок.
+    const active = D.active; let item=null, set=null, pending=false;
+    if(target.workoutId!=null&&active?.id===target.workoutId) {
+      item=active.items[target.itemIndex];
+      if(!item||item.ex!==target.ex)throw new Error('Упражнение изменилось, открой заново');
+      if(target.scope==='set') {
+        set=item.sets[target.setIndex];pending=target.setIndex===item.sets.length;
+        if(!set&&!pending)throw new Error('Подход изменился');
+      }
+      const anchor=noteAnchor(active,target.itemIndex,target.scope==='set'?target.setIndex:null);
+      if(!anchor||anchor.id!==target.id)throw new Error('Подход изменился, открой заново');
+    }
+    await putNotesTransaction(rows);
+    D.noteRecords=rows;
+    return n;
+  }finally{noteSaveInFlight=false}
+}
+
+// ───── Локальная диагностика: счётчики whitelist за 30 местных календарных дней ─────
+// Только localStorage, никаких текстовых аргументов, сетевых вызовов или бэкапов.
+const DIAG_KEY='trener_v64_usage_local_v1', DIAG_LABELS=Object.freeze({
+  week:'План недели', technique:'Техника', note:'Сохранение заметок', rest:'Таймер отдыха',
+  set:'Запись подхода', start:'Начало тренировки', finish:'Завершение тренировки', layout:'Смена интерфейса',
+  error:'Ошибки приложения'
+});
+function diagWindow(now = new Date()) {
+  const list=[];for(let i=29;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);
+    list.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))}
+  return list;
+}
+function diagRead(now=new Date()) {
+  let raw={};try{raw=JSON.parse(localStorage.getItem(DIAG_KEY)||'{}')||{}}catch(e){return {enabled:false,days:{},unavailable:true}}
+  const days={};for(const d of diagWindow(now)) {
+    const bucket=raw.days?.[d];if(!bucket||typeof bucket!=='object')continue;
+    const clean={};for(const k of Object.keys(DIAG_LABELS))if(Number.isSafeInteger(bucket[k])&&bucket[k]>0)clean[k]=Math.min(1000000,bucket[k]);
+    if(Object.keys(clean).length)days[d]=clean;
+  }
+  const out={enabled:raw.enabled!==false,days};
+  // Удаляем просроченные/неизвестные поля из хранилища, сохраняя паузу.
+  try{if(JSON.stringify(raw)!==JSON.stringify(out))localStorage.setItem(DIAG_KEY,JSON.stringify(out))}catch(e){out.unavailable=true;out.enabled=false}
+  return out;
+}
+function diagWrite(o) {try{localStorage.setItem(DIAG_KEY,JSON.stringify({enabled:!!o.enabled,days:o.days||{}}));return true}catch(e){return false}}
+function diagHit(action) {
+  if(!Object.prototype.hasOwnProperty.call(DIAG_LABELS,action))return;
+  const now=new Date(),o=diagRead(now);if(!o.enabled||o.unavailable)return;
+  const day=diagWindow(now).at(-1),b=o.days[day]||{};b[action]=Math.min(1000000,(b[action]||0)+1);o.days[day]=b;diagWrite(o);
+}
+function diagSnapshot() {
+  const o=diagRead(), counts={};for(const k of Object.keys(DIAG_LABELS))counts[k]=Object.values(o.days).reduce((n,b)=>n+(b[k]||0),0);
+  return {schema:1,periodDays:30,enabled:o.enabled,counts};
 }

@@ -1,6 +1,6 @@
 // Тренер — экраны и навигация. Ванильный JS без зависимостей.
 // Отрисовка: функции v*() возвращают HTML-строку, клики ловит один обработчик по data-a.
-const APP_VERSION = '63.0';
+const APP_VERSION = '64.0';
 const UPDATE_REPO = 'godoffear/trener';
 
 // ───── Даты ─────
@@ -182,9 +182,11 @@ const perDb = x => (modeOf(x.ex) !== defMode(x.ex) || (EX[x.ex].equip === 'dumbb
 let tab = 'today';
 const $ = s => document.querySelector(s);
 
+const uxNew = () => D.settings?.uiLayout === 'new';
 const THEMES = { lime: ['Лайм', null], gold: ['Золото', { '--bg': '#14120B', '--card': '#221E12', '--card2': '#2C2718', '--line': '#3A3320', '--acc': '#F5C542', '--on-acc': '#14120B' }] };
 function applyTheme() {
   const t = THEMES[D.settings.theme] || THEMES.lime, st = document.documentElement.style;
+  document.body.classList.toggle('ux-new',uxNew());
   for (const k of ['--bg', '--card', '--card2', '--line', '--acc', '--on-acc']) st.removeProperty(k);
   if (t[1]) for (const k in t[1]) st.setProperty(k, t[1][k]);
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t[1] ? t[1]['--bg'] : '#101214';
@@ -203,13 +205,27 @@ function render() {
   document.body.classList.toggle('in-workout', tab === 'workout');
   keepAwake(); clockLoop();
   $('#tabs').innerHTML = [['today', 'Сегодня'], ['prog', 'Программа'], ['stats', 'Прогресс'], ['ach', 'Награды'], ['more', 'Ещё']]
-    .map(([k, t]) => `<button data-a="tab" data-k="${k}" class="${tab === k ? 'on' : ''}">${I[k]}${t}</button>`).join('');
+    .map(([k, t]) => `<button data-a="tab" data-k="${k}" class="${tab === k ? 'on' : ''}">${I[k]}<span class="tab-label-long">${t}</span><span class="tab-label-short">${k==='prog'?'План':t}</span></button>`).join('');
 }
 
 // ───── Сегодня ─────
 // selDay — выбранный день (ключ ГГГГ-ММ-ДД) или null = сегодня. Полоса недели листается стрелками и свайпом.
 let selDay = null;
 const doneOn = key => D.workouts.find(w => w.date === key && w.done);
+function plannedPairs(items) {
+  const out=Array(items.length).fill(null);let n=0;
+  for(let i=0;i+1<items.length;i++)if(!items[i].ss&&items[i+1].ss){
+    const number=++n;out[i]={number,start:true,other:i+1};out[i+1]={number,start:false,other:i};i++;
+  }
+  return out;
+}
+const pairCount = items=>plannedPairs(items).filter(x=>x?.start).length;
+const pairClass = p=>p?' once-ss '+(p.start?'once-ss-start':'once-ss-end'):'';
+const pairLabel = p=>p?.start?`<span class="once-ss-label">Суперсет ${p.number}</span>`:'';
+function setupHTML(e,link=true) {
+  if(!e.setup)return '';
+  return `<div class="setup-inline"><div><b>${esc(e.setup[0])}</b><span>${esc(e.setup[1])}</span></div>${link?`<button class="setup-link" data-a="tech" data-ex="${esc(e.id)}">Как делать ›</button>`:''}</div>`;
+}
 
 function vWeek(sel, now) {
   const m = monday(sel), tk = dk(now), sk = dk(sel);
@@ -219,7 +235,9 @@ function vWeek(sel, now) {
     const dot = doneOn(key) ? 'done' : isTrain(p) ? 'train' : p === 'walk' ? 'walk' : '';
     h += `<button class="wd${key === tk ? ' today' : ''}${key === sk ? ' sel' : ''}" data-a="day" data-k="${key}"><b>${WD[d.getDay()]}</b><span class="num">${d.getDate()}</span><i class="${dot}"></i></button>`;
   }
-  return h + '</div>';
+  const selectedPlan=planOf(sel), stored=doneOn(sk), active=D.active?.date===sk?D.active:null;
+  const pairN=pairCount(stored?.items||active?.items||(isTrain(selectedPlan)?dayItems(selectedPlan,weekMode(sel),sel):[]));
+  return h + '</div>' + (pairN?`<div class="week-pair-count" aria-label="Запланировано суперсетов: ${pairN}">Суперсеты · ${pairN}</div>`:'');
 }
 
 function vToday() {
@@ -246,7 +264,6 @@ function vToday() {
     const todayFree = !doneOn(tk) && !D.active;
     const pick = items.filter(needsPick).length, weighted = items.filter(x => EX[x.ex].type === 'w' || EX[x.ex].type === 'assist').length;
     if (pick && !past) h += `<p class="hint">${pick === weighted ? 'Первая тренировка — веса подберёшь по ходу' : 'Где веса нет — подберёшь по ходу'}</p>`;
-    h += '<ul class="exl">';
     if (items.some(x => x.oncePair)) {
       const baseline = day.items.map(x => {
         const actual = items.find(y => y.ex === x.ex);
@@ -254,7 +271,13 @@ function vToday() {
       });
       h += `<p class="muted small once-ss-hint">По подходу каждого, затем отдых. Объём и веса прежние. Без новых пар ≈ ${dayMinutes({items:baseline})} мин при том же расчёте.</p>`;
     }
-    for (const x of items) h += `<li class="tap${x.oncePair ? ' once-ss ' + (x.ss ? 'once-ss-end' : 'once-ss-start') : ''}" data-a="tech" data-ex="${x.ex}"><div class="n">${x.oncePair && !x.ss ? `<span class="once-ss-label">Суперсет ${x.oncePair}</span>` : ''}<b>${esc(EX[x.ex].name)}</b><span>${repsLabel(x)}${perDb(x)}${x.oncePair && x.ss ? ' · отдых после пары' : ''}</span></div><div class="w${progOf(x.ex, x).kind === 'up' ? ' up' : ''}">${workLabel(x)}</div></li>`;
+    else if(pairCount(items))h+='<p class="muted small once-ss-hint">Уже запланированные пары показаны вместе. Обычный отдых и нагрузка прежние.</p>';
+    h += '<ul class="exl paired-list">';
+    const pairs=plannedPairs(items);
+    items.forEach((x,i)=>{
+      const pair=pairs[i];
+      h += `<li class="tap${pairClass(pair)}" data-a="tech" data-ex="${x.ex}"><div class="n">${pairLabel(pair)}<b>${esc(EX[x.ex].name)}</b><span>${repsLabel(x)}${perDb(x)}${x.oncePair && x.ss ? ' · отдых после пары' : ''}</span></div><div class="w${progOf(x.ex,x).kind==='up'?' up':''}">${workLabel(x)}</div></li>`;
+    });
     h += '</ul>';
     h += '</div>';
     if (isToday && items.some(x => x.ex === 'gravitron')) h += vPull();
@@ -306,10 +329,12 @@ function vDone(w) {
   let h = `<div class="card"><div class="card-h"><div><h2>${esc(day ? day.name : 'Тренировка')}</h2>
     <div class="muted small">${[min ? min + ' мин' : '', ton ? ton.toLocaleString('ru-RU') + ' кг' : '', w.deload ? (w.deload === 'cb' ? 'после перерыва' : 'разгрузка') : '', w.light ? 'облегчённо' : ''].filter(Boolean).join(' · ')}</div></div>
     <span class="tag acc">сделано</span></div><ul class="exl">`;
-  for (const it of w.items) {
-    const e = EX[it.ex], sets = workSets(it); if (!sets.length) continue;
-    h += `<li class="tap" data-a="tech" data-ex="${it.ex}"><div class="n"><b>${esc(e.name)}</b><span>${sets.map(s => setText(e, s)).join(', ')}</span>
-      ${it.note ? `<span class="wo-note">${esc(it.note)}</span>` : ''}</div>${recs.has(it.ex) ? '<div class="w acc">★</div>' : ''}</li>`;
+  const pairs=plannedPairs(w.items);
+  for (let i=0;i<w.items.length;i++) {
+    const it=w.items[i],e=EX[it.ex],sets=workSets(it); if(!sets.length)continue;
+    const anchor=noteAnchor(w,i,null), text=anchor?noteText(anchor.id,it.ex):it.note;
+    h += `<li class="tap${pairClass(pairs[i])}" data-a="tech" data-ex="${it.ex}"><div class="n">${pairLabel(pairs[i])}<b>${esc(e.name)}</b><span>${sets.map(s=>setText(e,s)).join(', ')}</span>
+      ${text?`<span class="wo-note">${esc(text)}</span>`:''}</div>${recs.has(it.ex)?'<div class="w acc">★</div>':''}</li>`;
   }
   return h + `</ul><div class="row2"><button class="btn" data-a="summary" data-id="${w.id}">Итог</button><button class="btn ghost danger" data-a="wdel" data-id="${w.id}">Удалить</button></div></div>`;
 }
@@ -350,10 +375,11 @@ function vProgram() {
     h += `<details class="card spoil day" data-k="${k}"${spoilOpen(k)}><summary><span class="dbadge${id === todayId ? ' now' : ''}">${when.split(',')[0].slice(0, 2)}</span>
       <div class="sum-t"><b>${esc(day.name)}</b><span class="muted small">${day.items.length} упр. · <span class="${min > MAX_MIN ? 'warn-t' : ''}">≈ ${min} мин</span>${when.includes(',') ? ' · ' + when : ''}</span></div></summary>`;
     if (min > MAX_MIN) h += `<div class="warnbox">Выходит больше ${MAX_MIN} минут — убери подход или упражнение.</div>`;
-    h += '<ul class="exl">';
+    h += '<ul class="exl paired-list">';
+    const pairs=plannedPairs(day.items);
     day.items.forEach((x, i) => {
       const act = progEdit ? `data-a="edit" data-d="${id}" data-i="${i}"` : `data-a="tech" data-ex="${x.ex}"`;
-      h += `<li class="tap" ${act}><div class="n"><b>${esc(EX[x.ex].name)}</b><span>${repsLabel(x)}${x.pull === 'neg' ? ' · появятся, когда помощь < 30% веса' : ''}${x.ss ? ' · суперсет, в паузах предыдущего' : ''}</span></div>${progEdit ? '<div class="w muted">›</div>' : ''}</li>`;
+      h += `<li class="tap${pairClass(pairs[i])}" ${act}><div class="n">${pairLabel(pairs[i])}<b>${esc(EX[x.ex].name)}</b><span>${repsLabel(x)}${x.pull === 'neg' ? ' · появятся, когда помощь < 30% веса' : ''}${x.ss ? ' · суперсет, в паузах предыдущего' : ''}</span></div>${progEdit ? '<div class="w muted">›</div>' : ''}</li>`;
     });
     h += '</ul>';
     if (progEdit) h += `<button class="btn ghost" data-a="add" data-d="${id}">+ Упражнение</button>`;
@@ -408,14 +434,16 @@ function sheetAdd(dayId) {
 const keyHTML = e => e.key ? `<ul class="keys">${e.key.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : '';
 function photosHTML(e, withMap) {
   const mus = musclesHTML(e);
-  return (e.visualPending ? `<div class="note">Анимация этого упражнения пока не проверена. Ориентируйся на текст техники; схему добавим после проверки.</div>` : `<details class="fold photos"><summary>Анимация упражнения</summary><div class="anim" title="Нажми, чтобы остановить"><img src="img/ex/${e.img}/0.webp" alt="Старт"><img class="b" src="img/ex/${e.img}/1.webp" alt="Финиш"></div>${e.photo ? `<p class="note" style="margin:0 0 8px">${esc(e.photo)}</p>` : ''}</details>`)
+  return (e.visualPending ? `<div class="note">Анимация пока скрыта: ${esc(e.visualReason || 'соответствие не подтверждено.')} Ориентируйся на текст техники.</div>` : Number.isInteger(e.visualStill)?`<details class="fold photos"><summary>Положение тела</summary><img class="exercise-still" src="img/ex/${e.img}/${e.visualStill}.webp" alt="${esc(e.visualStillLabel||'Положение тела')}"><p class="note">Статичное положение, а не движение.</p></details>`:`<details class="fold photos"><summary>Анимация упражнения</summary><div class="anim" title="Нажми, чтобы остановить"><img src="img/ex/${e.img}/0.webp" alt="Старт"><img class="b" src="img/ex/${e.img}/1.webp" alt="Финиш"></div><p class="note">Иллюстрация движения; модель оборудования в зале может отличаться.</p>${e.photo ? `<p class="note" style="margin:0 0 8px">${esc(e.photo)}</p>` : ''}</details>`)
     + (mus ? `<details class="fold photos"><summary>Мышцы</summary>${mus}</details>` : '');
 }
 function sheetTech(id) {
-  const e = EX[id];
+  const e = EX[id]; if(!e)return;
   const subs = e.subs.map(s => `<button class="chip" data-a="tech" data-ex="${s}">${esc(EX[s].name)}</button>`).join('');
-  const fold = (t, body) => `<details class="fold"><summary>${t}</summary>${body}</details>`;
+  const fold = (t, body) => `<details class="fold"${t==='Техника'&&uxNew()?' open':''}><summary>${t}</summary>${body}</details>`;
   openSheet(`<h2>${esc(e.name)}</h2>
+    ${setupHTML(e,false)}
+    <button class="btn ghost ux-notes-open" data-a="note-ex" data-ex="${esc(id)}">Заметки и история ›</button>
     ${photosHTML(e)}
     <div class="cue">${keyHTML(e)}<b>${esc(e.cue)}</b><span class="muted small">Темп: ${esc(e.tempo)}</span></div>
     <p class="muted small" style="margin:0 0 6px">${esc(e.muscles)}</p>
@@ -423,6 +451,7 @@ function sheetTech(id) {
     ${fold('Дыхание', `<p>${esc(e.breath)}</p>`)}
     ${fold('Типичные ошибки', `<ul class="err">${e.errors.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`)}
     ${fold('Замены', `<div class="chips">${subs}</div>`)}`);
+  diagHit('technique');
 }
 
 // ───── Прогресс (этап 4) ─────
@@ -518,9 +547,13 @@ function vMore() {
     <div class="sec">Приложение</div>
     <details class="card spoil" data-k="sched"${spoilOpen('sched')}><summary>Расписание и программа</summary><ul class="sched">${[1, 2, 3, 4, 5, 6, 0].map(i =>
       `<li><b>${WD[i]}</b><select class="inp" data-a="sched" data-wd="${i}">${opts.map(([v, t]) => `<option value="${v}"${P.week[i] === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></li>`).join('')}</ul><button class="btn ghost danger" data-a="progpick" style="margin-top:10px">Выбрать другую программу</button></details>
-    <details class="card spoil" data-k="theme"${spoilOpen('theme')}><summary>Оформление<span class="sum-r">${THEMES[D.settings.theme || 'lime'][0]}</span></summary><div class="chips">${Object.keys(THEMES).map(k => `<button class="chip${(D.settings.theme || 'lime') === k ? ' on' : ''}" data-a="theme" data-v="${k}">${THEMES[k][0]}</button>`).join('')}</div></details>
+    <details class="card spoil" data-k="theme"${spoilOpen('theme')}><summary>Оформление<span class="sum-r">${uxNew()?'Новый':'Классический'}</span></summary>
+      <p class="note">Интерфейс — только оформление. Программа, веса и история общие.</p>
+      <div class="layout-choice"><button class="chip${!uxNew()?' on':''}" data-a="ux-layout" data-v="classic" aria-pressed="${!uxNew()}">Классический</button><button class="chip${uxNew()?' on':''}" data-a="ux-layout" data-v="new" aria-pressed="${uxNew()}">Новый интерфейс</button></div>
+      <p class="note">Цвет</p><div class="chips">${Object.keys(THEMES).map(k => `<button class="chip${(D.settings.theme || 'lime') === k ? ' on' : ''}" data-a="theme" data-v="${k}">${THEMES[k][0]}</button>`).join('')}</div></details>
     ${soundCard()}
 
+    ${diagnosticsCard()}
     <div class="sec">Данные и подключения</div>
     ${moreExtrasHTML()}
     ${UPDATE_REPO ? '<button class="btn" data-a="chkupd" style="margin-top:12px">Проверить обновление</button>' : ''}
@@ -596,7 +629,7 @@ function openSheet(html) {
   if (!sheetOpen && navigator.userActivation && navigator.userActivation.isActive) { history.pushState({ sheet: 1 }, ''); sheetPushed = true; }
   sheetOpen = true;
 }
-function hideSheet() { sheetOpen = false; $('#sheet').innerHTML = ''; edit = null; }
+function hideSheet() { const wasNote=!!noteEdit; noteEdit=null;sheetOpen=false; $('#sheet').innerHTML='';edit=null;if(wasNote&&D.active&&tab==='workout')render(); }
 function closeSheet() { if (sheetPushed) { sheetPushed = false; history.back(); } hideSheet(); }
 addEventListener('popstate', () => { if (sheetPushed) { sheetPushed = false; hideSheet(); } });
 
@@ -627,19 +660,102 @@ function sheetPrograms() {
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 async function saveProgram() { await saveKV('program'); }
 
+// ───── Заметки: отдельный лист, явное сохранение и хронология ─────
+let noteEdit=null;
+const noteDrafts=new Map();
+function noteDateLabel(date){const [y,m,d]=String(date).split('-');return [d,m,y].join('.')}
+function noteScopeLabel(n){return n.scope==='set'?'подход '+n.ordinal:'упражнение'}
+function noteHistoryHTML(ex) {
+  const records=noteHistory(ex);
+  return records.length?records.map(n=>`<button class="note-history-row" data-a="note-history" data-ex="${esc(ex)}" data-id="${esc(n.id)}"><span><b>${esc(noteDateLabel(n.date))} · ${esc(noteScopeLabel(n))}</b><span>${esc(n.text)}</span></span><i aria-hidden="true">✎</i></button>`).join(''):'<p class="muted small">Сохранённых заметок пока нет.</p>';
+}
+function noteSheet(target, active=false, setIndex=null) {
+  if(!target||!EX[target.ex])return;
+  noteEdit={...target,active,setIndex};
+  const text=noteDrafts.has(target.id)?noteDrafts.get(target.id):noteText(target.id,target.ex);
+  const saved=normalizeNoteRecords(D.noteRecords).some(n=>n.id===target.id)||hasSavedNote(target.id,target.ex);
+  openSheet(`<h2>Заметки</h2><div class="note-title">${esc(EX[target.ex].name)}</div>
+    ${active?`<div class="note-scope"><button class="chip${target.scope==='exercise'?' on':''}" data-a="note-scope" data-v="exercise">Упражнение</button><button class="chip${target.scope==='set'?' on':''}" data-a="note-scope" data-v="set">Подход ${(setIndex??D.active.items[D.active.cur].sets.length)+1}</button></div>`:''}
+    <p class="muted small">${esc(noteDateLabel(target.date))} · ${esc(noteScopeLabel(target))}</p>
+    <label class="sr-only" for="ux-note-text">Текст заметки</label><textarea class="inp ux-note-input" id="ux-note-text" rows="4" maxlength="${NOTE_MAX}" placeholder="Например, положение сиденья или техника…">${esc(text)}</textarea>
+    <button class="btn main ux-note-save" data-a="note-save">Сохранить заметку</button>
+    <div class="note-status" id="ux-note-status" role="status">${noteDrafts.has(target.id)?'Не сохранено':saved?'✓ Сохранено на устройстве':'Введи заметку и сохрани'}</div>
+    <div class="note-history-head"><h3>История упражнения</h3><button class="btn ghost small-btn" data-a="note-new" data-ex="${esc(target.ex)}">Новая</button></div><div id="ux-note-history" class="note-history">${noteHistoryHTML(target.ex)}</div>`);
+}
+function openActiveNotes(j=null,preferred=j) {
+  const w=D.active;if(!w)return;const i=w.cur, it=w.items[i];
+  if(j!=null&&(!Number.isInteger(j)||j<0||j>it.sets.length))return;
+  const a=noteAnchor(w,i,j);if(!a)return;
+  noteSheet({...a,workoutId:w.id,itemIndex:i,setIndex:j},true,preferred);
+}
+function openExerciseNotes(ex,standalone=false) {
+  if(!Object.prototype.hasOwnProperty.call(EX,ex))return;
+  if(!standalone&&tab==='workout'&&D.active?.items[D.active.cur]?.ex===ex)return openActiveNotes(null);
+  const a={id:'n:'+noteRef(),ex,scope:'exercise',date:noteDate()};
+  noteSheet(a,false,null);
+}
+function openHistoricalNote(id,ex) {
+  const n=noteHistory(ex).find(x=>x.id===id);if(n)noteSheet(n,false,null);
+}
+async function saveNoteFromUI() {
+  const target=noteEdit,field=$('#ux-note-text'),status=$('#ux-note-status'),btn=$('[data-a="note-save"]');
+  if(!target||!field||!status||!btn||btn.disabled)return;
+  if(!field.value.trim()&&!hasSavedNote(target.id,target.ex)){status.textContent='Введите текст заметки';status.classList.add('error');return;}
+  btn.disabled=true;field.disabled=true;status.textContent='Сохраняю…';status.classList.remove('ok','error');
+  try{
+    const n=await persistNote(target,field.value);
+    noteDrafts.delete(target.id);diagHit('note');
+    if(noteEdit?.id===target.id){
+      status.textContent='✓ Сохранено на устройстве';status.classList.add('ok');field.value=n.text;
+      const list=$('#ux-note-history');if(list)list.innerHTML=noteHistoryHTML(target.ex);
+    }else toast('Заметка сохранена');
+  }catch(e){diagHit('error');if(noteEdit?.id===target.id){status.textContent='Не сохранено. Повтори попытку.';status.classList.add('error')}}
+  finally{btn.disabled=false;field.disabled=false}
+}
+document.addEventListener('input',ev=>{
+  if(ev.target.id!=='ux-note-text'||!noteEdit)return;
+  if(noteDrafts.size>30&&!noteDrafts.has(noteEdit.id))noteDrafts.delete(noteDrafts.keys().next().value);
+  noteDrafts.set(noteEdit.id,ev.target.value);
+  const s=$('#ux-note-status');if(s){s.textContent='Не сохранено';s.classList.remove('ok','error')}
+});
+
+// ───── Диагностика, только на устройстве ─────
+function diagnosticsCard(){
+  const o=diagRead(),snap=diagSnapshot(),max=Math.max(1,...Object.values(snap.counts));
+  const rows=Object.entries(DIAG_LABELS).map(([k,label])=>`<div class="diag-row"><div><b>${esc(label)}</b><span class="num">${snap.counts[k]}</span></div><i><em style="width:${Math.round(snap.counts[k]/max*100)}%"></em></i></div>`).join('');
+  return `<details class="card spoil" data-k="diag64"${spoilOpen('diag64')}><summary>Диагностика<span class="sum-r">${o.enabled?'Включена':'Пауза'}</span></summary>
+    <div class="diag-head"><div><b>Локальный журнал</b><span class="muted small">Только на устройстве</span></div><button role="switch" aria-checked="${o.enabled}" aria-label="Локальный журнал" class="diag-switch${o.enabled?' on':''}" data-a="diag-toggle"${o.unavailable?' disabled':''}><i></i></button></div>
+    <p class="note">Последние 30 дней. Только счётчики выполненных действий и ошибок: без весов, повторов, названий упражнений, заметок, фото и медицинских данных. Ничего не отправляется автоматически.</p>
+    ${rows}<button class="btn main diag-btn" data-a="diag-preview">Посмотреть экспорт</button><button class="btn ghost diag-btn" data-a="diag-reset">Сбросить журнал</button>
+    ${o.unavailable?'<p class="warnbox">Локальное хранилище недоступно.</p>':''}</details>`;
+}
+let diagPreviewSnapshot=null;
+function sheetDiagnosticPreview(){
+  diagPreviewSnapshot=diagSnapshot();
+  openSheet(`<h2>Экспорт диагностики</h2><p class="note">Вот весь файл. Только общие счётчики, без истории тренировок, идентификаторов и текстов.</p><pre class="diag-json">${esc(JSON.stringify(diagPreviewSnapshot,null,2))}</pre><button class="btn main" data-a="diag-export">Экспортировать JSON</button>`);
+}
+async function exportDiagnostics(){
+  const text=JSON.stringify(diagPreviewSnapshot||diagSnapshot(),null,2),name='Trener_diagnostic_30d.json',cap=window.Capacitor?.Plugins;
+  try{
+    if(cap?.Filesystem&&cap?.Share){const f=await cap.Filesystem.writeFile({path:name,data:text,directory:'CACHE',encoding:'utf8'});await cap.Share.share({title:'Диагностика Тренера',files:[f.uri],dialogTitle:'Сохранить диагностику'});}
+    else {const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)}
+    toast('Экспорт готов');
+  }catch(e){toast('Экспорт не выполнен')}
+}
+
 document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-a]'); if (!el) return;
   const a = el.dataset.a, ds = el.dataset;
   if (a === 'sheetbg') { if (ev.target === el) closeSheet(); return; }
   if (a === 'sched') return;
   switch (a) {
-    case 'tab': tab = ds.k; progEdit = false; if (ds.k === 'today') selDay = null; render(); scrollTo(0, 0); break;
+    case 'tab': tab = ds.k; progEdit = false; if (ds.k === 'today') selDay = null; render(); scrollTo(0, 0); if(['today','prog'].includes(tab))diagHit('week'); break;
     case 'progedit': progEdit = !progEdit; render(); break;
     case 'tech': sheetTech(ds.ex); break;
     case 'start': sheetCheck(ds.d); break;
     case 'resume': tab = 'workout'; render(); restLoop(); scrollTo(0, 0); checkIdle(); break;
-    case 'day': selDay = ds.k || null; render(); break;
-    case 'wk': selDay = dk(addDays(selDay ? pk(selDay) : new Date(), +ds.v)); render(); break;
+    case 'day': selDay = ds.k || null; render(); diagHit('week'); break;
+    case 'wk': selDay = dk(addDays(selDay ? pk(selDay) : new Date(), +ds.v)); render(); diagHit('week'); break;
     case 'wdel': {
       if (!confirm('Удалить эту тренировку из истории? Вернуть будет нельзя.')) return;
       D.workouts = D.workouts.filter(x => x.id !== ds.id); await dbDel('workouts', ds.id); render(); toast('Тренировка удалена'); break;
@@ -727,6 +843,23 @@ document.addEventListener('click', async ev => {
     case 'getupd': updateApp(ds.url); break;
     case 'instupd': installUpdate(); break;
     case 'theme': D.settings.theme = ds.v; await saveKV('settings'); render(); break;
+    case 'ux-layout': {
+      if(!['classic','new'].includes(ds.v)||(uxNew()?'new':'classic')===ds.v)break;
+      const old=D.settings.uiLayout;D.settings.uiLayout=ds.v;
+      try{await saveKV('settings');render();diagHit('layout')}
+      catch(e){D.settings.uiLayout=old;diagHit('error');toast('Не удалось сохранить оформление')}
+      break;
+    }
+    case 'note-ex': openExerciseNotes(ds.ex); break;
+    case 'note-active': openActiveNotes(ds.i==null?null:+ds.i); break;
+    case 'note-scope': if(noteEdit?.active)openActiveNotes(ds.v==='exercise'?null:noteEdit.setIndex??D.active.items[D.active.cur].sets.length,noteEdit.setIndex);break;
+    case 'note-history': openHistoricalNote(ds.id,ds.ex); break;
+    case 'note-new': openExerciseNotes(ds.ex,true); break;
+    case 'note-save': await saveNoteFromUI(); break;
+    case 'diag-toggle': {const o=diagRead();if(o.unavailable){toast('Локальное хранилище недоступно');break;}o.enabled=!o.enabled;if(diagWrite(o)){render();toast(o.enabled?'Журнал включён':'Журнал на паузе')}else toast('Не удалось сохранить настройку');break;}
+    case 'diag-preview': sheetDiagnosticPreview(); break;
+    case 'diag-export': await exportDiagnostics(); break;
+    case 'diag-reset': {if(!confirm('Сбросить только локальные счётчики диагностики? Журнал тренировок и заметки останутся.'))break;const o=diagRead();if(diagWrite({enabled:o.enabled,days:{}})){render();toast('Локальный журнал очищен')}else toast('Не удалось очистить журнал');break;}
     case 'stat-ex': statEx = ds.ex; render(); break;
     case 'snd-play': playSound(ds.id); break;
     case 'snd-pick': D.settings.sound = ds.id; await saveKV('settings'); playSound(ds.id); render(); break;
@@ -756,9 +889,12 @@ document.addEventListener('change', async ev => {
   }
 });
 
+addEventListener('error',()=>diagHit('error'));
+addEventListener('unhandledrejection',()=>diagHit('error'));
+
 // ───── Запуск ─────
 (async () => {
-  try { await dbLoad(); }
+  try { await dbLoad(); diagRead(); }
   catch (e) { $('#app').innerHTML = `<div class="card">Не открылась база данных: ${esc(e.message)}</div>`; return; }
   render();
   if (D.settings.weight == null) sheetWelcome(); else maybeWeigh();
