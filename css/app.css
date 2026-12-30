@@ -542,3 +542,10 @@ details.spoil.card:not(.day):not([data-k^="a-"]){}
 .sheet h2{font-size:20px;line-height:1.25;font-weight:600}
 .sheet .btn.main{min-height:56px}
 @media (max-width:340px){.sum{grid-template-columns:repeat(3,minmax(0,1fr))}.sum .num{font-size:18px}.week{gap:1px}.wd b{font-size:12px}}
+
+/* Разовая тренировка 31 декабря: компактные пары, без меток на остальных датах. */
+.once-ss-hint{margin:0 0 8px;color:var(--muted)}
+.exl>li.once-ss{border-left:2px solid var(--acc);padding-left:10px;margin-left:1px}
+.exl>li.once-ss-start{border-top-left-radius:7px;padding-bottom:5px}
+.exl>li.once-ss-end{border-top:0;border-bottom-left-radius:7px;padding-top:5px;margin-bottom:4px}
+.exl .n .once-ss-label{font-size:11px;font-weight:700;color:var(--acc);margin:0 0 4px}

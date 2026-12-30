@@ -53,7 +53,20 @@ function defaultProgram() {
 const SET_BASE = 65, SET_ISO = 90, MOVE_SEC = 170;
 function dayMinutes(day) {
   let s = 0;
-  for (const x of day.items) {
+  const workSec = x => {
+    const e = EX[x.ex];
+    return e.type === 'time' ? x.hi * (e.id === 'side_plank' ? 2 : 1) + 15 : e.base ? SET_BASE : SET_ISO;
+  };
+  for (let i = 0; i < day.items.length; i++) {
+    const x = day.items[i], partner = day.items[i+1];
+    if (x.oncePair && !x.ss && partner?.ss && partner.oncePair === x.oncePair) {
+      // Учитываем работу обеих мышечных групп, два перехода/настройки тренажёров
+      // и короткое перемещение внутри каждого круга, не считаем второе упражнение бесплатным.
+      s += x.sets * workSec(x) + partner.sets * workSec(partner)
+        + (Math.max(x.sets, partner.sets) - 1) * Math.max(x.rest, partner.rest)
+        + 2 * MOVE_SEC + (x.sets + partner.sets - 1) * 15;
+      i++; continue;
+    }
     const e = EX[x.ex]; if (!e || x.pull === 'neg' || x.ss) continue;  // негативы позже; суперсет идёт в паузах основного — времени не добавляет
     const work = e.type === 'time' ? x.hi * (e.id === 'side_plank' ? 2 : 1) + 15 : e.base ? SET_BASE : SET_ISO;
     s += x.sets * work + (x.sets - 1) * x.rest + MOVE_SEC;

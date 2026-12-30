@@ -1,6 +1,6 @@
 // Тренер — экраны и навигация. Ванильный JS без зависимостей.
 // Отрисовка: функции v*() возвращают HTML-строку, клики ловит один обработчик по data-a.
-const APP_VERSION = '62.0';
+const APP_VERSION = '63.0';
 const UPDATE_REPO = 'godoffear/trener';
 
 // ───── Даты ─────
@@ -103,12 +103,33 @@ function negReady() {
   const a = curAssist(), bw = D.settings.weight;
   return a != null && bw && a < bw * 0.3;
 }
+// Разовая группировка 31.12: используем фактический план и не трогаем его,
+// историю или веса. Если Андрей менял состав/суперсеты, не вмешиваемся в его правки.
+const ONE_DAY_SUPERSET_DATE = '2026-12-31';
+function oneDaySupersets(items) {
+  const expected = ['chest_press','incl_press_m','gravitron','lever_row_one','incl_fly',
+    'cable_lat_raise','lat_raise','rear_fly','chair_lr','db_side_bend'];
+  if (items.length !== expected.length || expected.some((ex, i) =>
+    items[i].ex !== ex || !!items[i].ss !== (ex === 'db_side_bend'))) return items;
+  const byEx = new Map(items.map(x => [x.ex, x]));
+  const pairs = [['chest_press','gravitron'], ['incl_press_m','lever_row_one'],
+    ['incl_fly','rear_fly'], ['chair_lr','db_side_bend']];
+  if (pairs.some(([a,b]) => byEx.get(a).sets !== byEx.get(b).sets)) return items;
+  const pair = (a, b, n) => [
+    { ...byEx.get(a), oncePair:n, ss:false },
+    { ...byEx.get(b), oncePair:n, ss:true }
+  ];
+  return [...pair(...pairs[0],1), ...pair(...pairs[1],2), ...pair(...pairs[2],3),
+    byEx.get('cable_lat_raise'), byEx.get('lat_raise'), ...pair(...pairs[3],4)];
+}
 // Упражнения дня с учётом этапа пути к подтягиванию.
 function dayItems(dayId, mode, date = new Date()) {
   const day = D.program.days[dayId]; if (!day) return [];
   const neg = negReady();
   const list = day.items.filter(x => x.pull !== 'neg' || neg);
   const items = mode ? list.map(x => ({ ...x, sets: deloadSets(x.sets, mode), dl: mode })) : list;
+  // Только 31 декабря: суперсеты в день D; остальные дни и сохранённые планы прежние.
+  if (dayId === 'D' && dk(date) === ONE_DAY_SUPERSET_DATE) return oneDaySupersets(items);
   // Только 15 декабря: короткие паузы на перенесённой тренировке A, без изменения шаблона.
   return dayId === 'A' && dk(date) === '2026-12-15'
     ? items.map(x => x.rest === 120 ? { ...x, rest: 90 } : x) : items;
@@ -226,7 +247,14 @@ function vToday() {
     const pick = items.filter(needsPick).length, weighted = items.filter(x => EX[x.ex].type === 'w' || EX[x.ex].type === 'assist').length;
     if (pick && !past) h += `<p class="hint">${pick === weighted ? 'Первая тренировка — веса подберёшь по ходу' : 'Где веса нет — подберёшь по ходу'}</p>`;
     h += '<ul class="exl">';
-    for (const x of items) h += `<li class="tap" data-a="tech" data-ex="${x.ex}"><div class="n"><b>${esc(EX[x.ex].name)}</b><span>${repsLabel(x)}${perDb(x)}</span></div><div class="w${progOf(x.ex, x).kind === 'up' ? ' up' : ''}">${workLabel(x)}</div></li>`;
+    if (items.some(x => x.oncePair)) {
+      const baseline = day.items.map(x => {
+        const actual = items.find(y => y.ex === x.ex);
+        return actual?.oncePair === 4 ? { ...x, sets: actual.sets, oncePair:4 } : { ...x, sets:actual?.sets ?? x.sets };
+      });
+      h += `<p class="muted small once-ss-hint">По подходу каждого, затем отдых. Объём и веса прежние. Без новых пар ≈ ${dayMinutes({items:baseline})} мин при том же расчёте.</p>`;
+    }
+    for (const x of items) h += `<li class="tap${x.oncePair ? ' once-ss ' + (x.ss ? 'once-ss-end' : 'once-ss-start') : ''}" data-a="tech" data-ex="${x.ex}"><div class="n">${x.oncePair && !x.ss ? `<span class="once-ss-label">Суперсет ${x.oncePair}</span>` : ''}<b>${esc(EX[x.ex].name)}</b><span>${repsLabel(x)}${perDb(x)}${x.oncePair && x.ss ? ' · отдых после пары' : ''}</span></div><div class="w${progOf(x.ex, x).kind === 'up' ? ' up' : ''}">${workLabel(x)}</div></li>`;
     h += '</ul>';
     h += '</div>';
     if (isToday && items.some(x => x.ex === 'gravitron')) h += vPull();

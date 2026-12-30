@@ -48,7 +48,7 @@ for(const date of ['2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-
   vm.runInContext("render=()=>{};closeSheet=()=>{};idb={transaction:()=>({objectStore:()=>({put:()=>({})})})};startWorkout(planOf(new Date()),false)",c);
   assert.equal(vm.runInContext('D.active.day',c),p);
   assert.equal(vm.runInContext('D.active.date',c),date);
-  assert.equal(vm.runInContext('JSON.stringify(D.active.items.map(x=>x.ex))',c),vm.runInContext('JSON.stringify(D.program.days[D.active.day].items.map(x=>x.ex))',c));
+  assert.equal(vm.runInContext('JSON.stringify(D.active.items.map(x=>x.ex))',c),vm.runInContext('JSON.stringify(dayItems(D.active.day, weekMode(new Date()), new Date()).map(x=>x.ex))',c));
   assert.equal(vm.runInContext('JSON.stringify(D.program)',c),JSON.stringify(JSON.parse(before).program));
 }
 console.log('Holiday schedule: 22 dates, calendar dots, 6 next-workout checks, 8 day views, 6 starts; ordinary template unchanged.');

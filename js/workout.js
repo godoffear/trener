@@ -45,7 +45,7 @@ function startWorkout(dayId, light) {
   const now = new Date(), dl = weekMode(now);
   const items = dayItems(dayId, dl, now).map(x => ({
     ex: x.ex, plan: { sets: light ? Math.max(1, x.sets - 1) : x.sets, lo: x.lo, hi: x.hi, rest: x.rest, step: x.step, dl: dl || undefined, firstKg: x.firstKg, noUp: x.noUp },
-    sets: [], warm: false, note: '', disc: [], ss: !!x.ss,
+    sets: [], warm: false, note: '', disc: [], ss: !!x.ss, ...(x.oncePair ? { oncePair: x.oncePair } : {}),
   }));
   D.active = { id: uid(), date: dk(now), day: dayId, start: Date.now(), check: checkSt ? { sleep: checkSt.sleep, energy: checkSt.energy, sore: checkSt.sore } : null,
     light: !!light, deload: dl || undefined, cur: 0, items, restUntil: 0 };
@@ -98,7 +98,7 @@ function vWorkout() {
 
   const sp = ssPair(w.cur);
   h += `<div class="card wo">
-    ${sp ? `<div class="ss-banner"><b>СУПЕРСЕТ</b><span>${esc(EX[w.items[sp.main].ex].name)} ⇄ ${esc(EX[w.items[sp.ss].ex].name)}</span></div>` : ''}
+    ${sp ? `<div class="ss-banner"><b>СУПЕРСЕТ${it.oncePair ? ' ' + it.oncePair : ''}</b><span>${esc(EX[w.items[sp.main].ex].name)} ⇄ ${esc(EX[w.items[sp.ss].ex].name)}</span></div>` : ''}
     <div class="wo-name"><h2>${esc(e.name)}${it.orig ? ' <span class="tag">замена</span>' : ''}</h2></div>
     <div class="wo-target"><b>${repsLabel(Object.assign({ ex: it.ex }, it.plan))}</b>${pt.w ? `<span class="wt ${pr.kind === 'up' ? 'up' : ''}">${pt.w}</span>` : ''}${modeNote(it.ex)}</div>
     ${prev ? `<div class="wo-prev">Прошлый раз: ${matchedSets(prev.it, it.ex).map(s => setText(e, s)).join(' · ')}</div>` : (e.type === 'w' || e.type === 'assist') ? `<div class="wo-prev">Подбери ${e.type === 'assist' ? 'помощь' : 'вес'}: чтобы сделать повторы и остались 2–3 в запасе.</div>` : ''}
@@ -307,7 +307,14 @@ function logSet(fromHold) {
       s.kg = entry.kg; if (e.type === 'w') s.wm = modeOf(it.ex); }
   }
   it.sets.push(s);
-  if (!it.ss) { w.restUntil = Date.now() + it.plan.rest * 1000; lastPip = 0; }
+  const pair = it.oncePair && ssPair(w.cur);
+  if (pair && w.items[pair.main].oncePair === it.oncePair && w.items[pair.ss].oncePair === it.oncePair) {
+    const other = w.items[w.cur === pair.main ? pair.ss : pair.main];
+    // На разовой тренировке отдых начинается после пары, не во время упражнения-партнёра.
+    const nextIsOther = workSets(other).length < workSets(it).length && workSets(other).length < other.plan.sets;
+    w.restUntil = nextIsOther ? 0 : Date.now() + Math.max(it.plan.rest, other.plan.rest) * 1000;
+    lastPip = 0;
+  } else if (!it.ss) { w.restUntil = Date.now() + it.plan.rest * 1000; lastPip = 0; }
   saveActive(); render(); restLoop();
 }
 
